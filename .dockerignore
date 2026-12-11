@@ -1,8 +1,6 @@
 .git
 .github
-.impeccable
 .pytest_cache
-.tmp_edge_profile
 backend/.env
 backend/.venv
 backend/.pytest_cache

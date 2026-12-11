@@ -62,7 +62,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Archival stone scrollbar styling */
+  /* Custom scrollbar styling */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;

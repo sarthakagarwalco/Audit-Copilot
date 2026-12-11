@@ -131,9 +131,8 @@ def seed_database(db_path: Path | None = None, seed: int = 42) -> dict:
     employees = [f"EMP-{200 + i}" for i in range(1, 46)]
 
     # Reserve exact counts so total transactions == 3,000
-    # Normal baseline: 2,949
     # Injected duplicates: 12 follow-up invoices (paired with 12 baseline txs)
-    # Injected threshold splitting: 8 clusters * 2 tx + 2 clusters * 3 tx = 22 tx -> wait let's do 7 clusters * 2 + 2 clusters * 3 = 20 tx
+    # Injected threshold splitting: 7 clusters * 2 + 2 clusters * 3 = 20 tx
     # Injected category spend outliers: 9 tx
     # Injected off-hours entries: 12 tx
     # Normal: 3000 - (12 + 20 + 9 + 12) = 2947

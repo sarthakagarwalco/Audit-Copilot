@@ -484,7 +484,7 @@ export default function AgentTraceDrawer({
             </div>
           </section>
 
-          {/* Signature Move: 3-Node Evidence Chain Strip */}
+          {/* Evidence Verification Chain */}
           <section aria-label="Evidence Verification Chain">
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
               Evidence Verification Chain
