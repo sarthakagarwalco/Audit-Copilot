@@ -1,6 +1,6 @@
 # AuditCopilot — Agentic Financial Audit & Expense Anomaly Platform
 
-**Live Demo:** [https://audit-copilot-production-2dec005f.up.railway.app](https://audit-copilot-production-2dec005f.up.railway.app/)
+**Live Demo:** [https://auditcopilot.up.railway.app](https://auditcopilot.up.railway.app/)
 
 Full-stack internal audit workbench combining **deterministic SQL/Pandas anomaly screening** with an **Agentic AI investigation loop** (OpenAI-compatible tool calling + TF-IDF policy RAG) and a **human-in-the-loop React dashboard**.
 
@@ -68,7 +68,7 @@ docker compose up --build
 Then open **`http://127.0.0.1:8000/`**.
 
 ### Cloud Deployment (Railway / Render / Fly.io)
-The live production instance runs on **Railway** ([https://audit-copilot-production-2dec005f.up.railway.app](https://audit-copilot-production-2dec005f.up.railway.app/)) using the root [Dockerfile](Dockerfile), edge tracing, and a persistent volume mounted at `/app/storage` (`DATABASE_PATH=/app/storage/audit_copilot.db`).
+The live production instance runs on **Railway** ([https://auditcopilot.up.railway.app](https://auditcopilot.up.railway.app/)) using the root [Dockerfile](Dockerfile), edge tracing, and a persistent volume mounted at `/app/storage` (`DATABASE_PATH=/app/storage/audit_copilot.db`).
 
 To deploy your own instance on Railway or Render:
 - Set `PORT=8000` (or let the platform inject `$PORT`), `MOCK_LLM=false` (or `true` for offline demo mode)
