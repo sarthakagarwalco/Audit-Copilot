@@ -212,3 +212,57 @@ def test_api_endpoints_end_to_end(isolated_env: Path):
         assert r_rep_search.status_code == 200
         assert "TX-88005" in r_rep_search.text
         assert "Search=BOM Vendor" in r_rep_search.text
+
+
+def test_live_agent_groq_rate_limit_fallback(isolated_env: Path, monkeypatch: pytest.MonkeyPatch):
+    import httpx
+    from openai import RateLimitError
+
+    seed_database(db_path=isolated_env)
+    run_audit_screen(db_path=isolated_env)
+    monkeypatch.setattr(config, "MOCK_LLM", False)
+    monkeypatch.setattr(config, "LLM_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(config, "LLM_API_KEY", "test_key")
+    monkeypatch.setattr(config, "LLM_MODEL", "openai/gpt-oss-120b")
+
+    attempted_models: list[str] = []
+
+    def fake_run_with_model(_client, model_name: str, _anomaly, db_path=None):
+        attempted_models.append(model_name)
+        if model_name == "openai/gpt-oss-120b":
+            req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+            resp = httpx.Response(429, request=req)
+            raise RateLimitError("TPM limit reached", response=resp, body=None)
+        return (
+            {
+                "risk_level": "HIGH",
+                "violated_policy_clause": "Section 6.1 - Category Spend Limits",
+                "evidence_summary": "Fallback verified.",
+                "recommended_action": "Escalate.",
+            },
+            [{"step": 1, "tool_name": "query_vendor_history", "arguments": {}, "result": {}}],
+        )
+
+    monkeypatch.setattr(agent, "_run_live_agent_with_model", fake_run_with_model)
+    result = agent.investigate_anomaly(1, db_path=isolated_env)
+    assert attempted_models == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    assert result["mode"] == "live"
+    assert result["risk_level"] == "HIGH"
+
+
+def test_api_returns_429_when_rate_limited(isolated_env: Path, monkeypatch: pytest.MonkeyPatch):
+    import httpx
+    from openai import RateLimitError
+
+    with TestClient(main.app) as client:
+        client.post("/api/seed")
+
+        def raise_rate_limit(_anomaly_id: int):
+            req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+            resp = httpx.Response(429, request=req)
+            raise RateLimitError("TPM limit reached", response=resp, body=None)
+
+        monkeypatch.setattr(main, "investigate_anomaly", raise_rate_limit)
+        res = client.post("/api/anomalies/1/investigate")
+        assert res.status_code == 429
+        assert "rate limit" in res.json()["detail"].lower()

@@ -5,12 +5,14 @@ import csv
 from datetime import datetime, timezone
 import io
 import json
+import logging
 import math
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from openai import RateLimitError
 import pandas as pd
 
 from .agent import investigate_anomaly
@@ -306,7 +308,14 @@ def trigger_investigation(anomaly_id: int) -> InvestigationResponse:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RateLimitError as exc:
+        logging.getLogger("audit_copilot").warning("Rate limit during investigation #%s: %s", anomaly_id, exc)
+        raise HTTPException(
+            status_code=429,
+            detail="Groq free-tier rate limit reached (8,000 TPM). Please wait 15-20 seconds and retry.",
+        ) from exc
     except Exception as exc:
+        logging.getLogger("audit_copilot").exception("Agent investigation failed for anomaly #%s", anomaly_id)
         raise HTTPException(status_code=502, detail=f"Agent investigation failed: {exc}") from exc
 
 

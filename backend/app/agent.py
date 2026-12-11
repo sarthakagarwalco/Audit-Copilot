@@ -2,47 +2,37 @@
 
 from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
 import re
 from typing import Any
-from openai import OpenAI
+from openai import APIConnectionError, APIStatusError, BadRequestError, OpenAI, RateLimitError
 
 from . import config
 from .database import db_session
 from .rag import search_policy_docs
 
-SYSTEM_PROMPT = """You are a Senior Internal Auditor at AuditCopilot conducting a forensic financial audit investigation.
+logger = logging.getLogger("audit_copilot.agent")
 
-You are given a flagged financial transaction anomaly and MUST investigate it rigorously before issuing your conclusion.
-
-Mandatory investigative protocol:
-1. Always call `query_vendor_history` with the transaction's `vendor_id` to inspect vendor approval status, risk tier, 6-month spend, and prior flagged anomalies.
-2. Always call `check_approval_record` with the transaction's `tx_id` to verify ERP approval status, approver role, and sign-off timestamp.
-3. Always call `search_policy_docs` with a targeted query describing the anomaly pattern and policy question to obtain exact section headers and clause numbers from corporate_policy.md.
-4. NEVER invent numbers, dollar amounts, timestamps, approval statuses, or policy clause numbers. Cite ONLY facts directly observed in the anomaly record and tool outputs.
-
-After completing all required tool checks (within 5 tool iterations), output ONLY a valid JSON object matching this exact schema (no markdown fences, no commentary outside JSON):
-{
-  "risk_level": "LOW | MEDIUM | HIGH | CRITICAL",
-  "violated_policy_clause": "Section X.Y - Exact Clause Title",
-  "evidence_summary": "Concise factual synthesis citing exact tx_id, dollar amounts, vendor status, ERP approval status, and deterministic rule findings.",
-  "recommended_action": "Concrete remediation or escalation action for the Audit Lead."
-}
-"""
+SYSTEM_PROMPT = """You are a Senior Internal Auditor at AuditCopilot.
+Investigate the flagged anomaly using all 3 tools before concluding:
+1. `query_vendor_history(vendor_id)`
+2. `check_approval_record(tx_id)`
+3. `search_policy_docs(query)`
+Never invent numbers, approvals, or policy clauses; cite only tool results.
+When done, reply with ONLY valid JSON:
+{"risk_level":"LOW|MEDIUM|HIGH|CRITICAL","violated_policy_clause":"Section X.Y - Title","evidence_summary":"...","recommended_action":"..."}"""
 
 OPENAI_TOOLS = [
     {
         "type": "function",
         "function": {
             "name": "query_vendor_history",
-            "description": "Execute a parameterized SQL lookup of vendor metadata (is_approved, risk_tier), 6-month total spend, transaction count, average invoice size, and count of other flagged anomalies for this vendor.",
+            "description": "Lookup vendor approval status, risk tier, 6-month spend, and prior anomalies.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "vendor_id": {
-                        "type": "string",
-                        "description": "The vendor identifier (e.g., VND-1042).",
-                    }
+                    "vendor_id": {"type": "string", "description": "Vendor ID (e.g. VND-1042)"}
                 },
                 "required": ["vendor_id"],
             },
@@ -52,14 +42,11 @@ OPENAI_TOOLS = [
         "type": "function",
         "function": {
             "name": "search_policy_docs",
-            "description": "Search corporate_policy.md using local TF-IDF RAG to retrieve the top 3 most relevant policy sections with headers and clause numbers.",
+            "description": "Search corporate_policy.md for top 3 relevant policy clauses.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "Policy search query (e.g., 'anti-split billing 5000 VP approval' or 'duplicate invoice controls').",
-                    }
+                    "query": {"type": "string", "description": "Policy topic query"}
                 },
                 "required": ["query"],
             },
@@ -69,14 +56,11 @@ OPENAI_TOOLS = [
         "type": "function",
         "function": {
             "name": "check_approval_record",
-            "description": "Query the mock ERP approvals system for a transaction to check approval status, approver_id, approver_role, and approved_at.",
+            "description": "Check ERP approval status, approver role, and timestamp for tx_id.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "tx_id": {
-                        "type": "string",
-                        "description": "The transaction identifier (e.g., TX-12005).",
-                    }
+                    "tx_id": {"type": "string", "description": "Transaction ID (e.g. TX-12005)"}
                 },
                 "required": ["tx_id"],
             },
@@ -332,29 +316,59 @@ def _run_mock_agent(anomaly: dict[str, Any], db_path: Path | None = None) -> tup
     return memo, trace
 
 
-def _run_live_agent(anomaly: dict[str, Any], db_path: Path | None = None) -> tuple[dict[str, str], list[dict[str, Any]]]:
-    """Execute genuine OpenAI-compatible tool-calling loop (max 5 iterations)."""
-    if not config.LLM_API_KEY or config.LLM_API_KEY == "your_key_here":
-        raise ValueError("LLM_API_KEY is not configured. Set LLM_API_KEY in backend/.env or enable MOCK_LLM=true.")
+def _compact_tool_result_for_llm(tool_name: str, tool_result: Any) -> str:
+    """Keep full tool outputs in trace for UI while compacting RAG snippets for LLM token budgets."""
+    if tool_name == "search_policy_docs" and isinstance(tool_result, list):
+        compact = [
+            {
+                "clause_number": item.get("clause_number"),
+                "header": item.get("header"),
+                "score": item.get("score"),
+                "content": (item.get("content") or "")[:450],
+            }
+            for item in tool_result
+        ]
+        return json.dumps(compact)
+    return json.dumps(tool_result)
 
-    from openai import BadRequestError, OpenAI
 
-    client = OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY)
+def _create_completion(client: OpenAI, kwargs: dict[str, Any]):
+    """Invoke chat.completions.create with optional reasoning_effort/response_format fallback."""
+    try:
+        return client.chat.completions.create(**kwargs)
+    except BadRequestError as exc:
+        msg = str(exc)
+        stripped = dict(kwargs)
+        changed = False
+        if "reasoning_effort" in stripped and "reasoning_effort" in msg:
+            stripped.pop("reasoning_effort", None)
+            changed = True
+        if "response_format" in stripped and "response_format" in msg:
+            stripped.pop("response_format", None)
+            changed = True
+        if changed:
+            return client.chat.completions.create(**stripped)
+        raise
+
+
+def _run_live_agent_with_model(
+    client: OpenAI,
+    model_name: str,
+    anomaly: dict[str, Any],
+    db_path: Path | None = None,
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Execute tool-calling loop (max 5 iterations) against a specific OpenAI-compatible model."""
     anomaly_id = int(anomaly["anomaly_id"])
 
     user_prompt = (
-        f"Investigate flagged anomaly #{anomaly_id}:\n"
-        f"- Transaction ID: {anomaly['tx_id']}\n"
-        f"- Invoice No: {anomaly['invoice_no']}\n"
-        f"- Vendor ID: {anomaly['vendor_id']} ({anomaly['vendor_name']})\n"
-        f"- Employee ID: {anomaly['employee_id']}\n"
-        f"- Department: {anomaly['department']} | Category: {anomaly['category']}\n"
-        f"- Amount: ${anomaly['amount']:,.2f}\n"
-        f"- Timestamp: {anomaly['tx_timestamp']}\n"
-        f"- Description: {anomaly['description']}\n"
-        f"- Deterministic Rule Triggered: {anomaly['rule_type']} (Severity: {anomaly['severity_score']}/100)\n"
-        f"- Rule Details: {anomaly['rule_details']}\n\n"
-        "Call all three investigative tools, inspect the evidence, and return the strict JSON audit memo."
+        f"Investigate anomaly #{anomaly_id}:\n"
+        f"tx_id={anomaly['tx_id']}, invoice={anomaly['invoice_no']}, "
+        f"vendor={anomaly['vendor_id']} ({anomaly['vendor_name']}), "
+        f"employee={anomaly['employee_id']}, dept={anomaly['department']}, "
+        f"category={anomaly['category']}, amount=${anomaly['amount']:,.2f}, "
+        f"timestamp={anomaly['tx_timestamp']}\n"
+        f"rule={anomaly['rule_type']} (severity {anomaly['severity_score']}/100): {anomaly['rule_details']}\n"
+        "Call all three tools and return the JSON audit memo."
     )
 
     messages: list[dict[str, Any]] = [
@@ -363,6 +377,7 @@ def _run_live_agent(anomaly: dict[str, Any], db_path: Path | None = None) -> tup
     ]
 
     required_tools = {"query_vendor_history", "check_approval_record", "search_policy_docs"}
+    use_low_reasoning = "gpt-oss" in model_name.lower()
     trace: list[dict[str, Any]] = []
     step_num = 1
     final_content: str | None = None
@@ -371,17 +386,21 @@ def _run_live_agent(anomaly: dict[str, Any], db_path: Path | None = None) -> tup
         called_tools = {step["tool_name"] for step in trace}
         all_required_called = required_tools.issubset(called_tools)
 
-        try:
-            kwargs: dict[str, Any] = {
-                "model": config.LLM_MODEL,
-                "messages": messages,
-                "temperature": 0.1,
-            }
-            if not all_required_called:
-                kwargs["tools"] = OPENAI_TOOLS
-                kwargs["tool_choice"] = "auto"
+        kwargs: dict[str, Any] = {
+            "model": model_name,
+            "messages": messages,
+            "temperature": 0.1,
+        }
+        if use_low_reasoning:
+            kwargs["reasoning_effort"] = "low"
+        if not all_required_called:
+            kwargs["tools"] = OPENAI_TOOLS
+            kwargs["tool_choice"] = "auto"
+        else:
+            kwargs["response_format"] = {"type": "json_object"}
 
-            response = client.chat.completions.create(**kwargs)
+        try:
+            response = _create_completion(client, kwargs)
         except BadRequestError:
             if trace:
                 break
@@ -430,27 +449,63 @@ def _run_live_agent(anomaly: dict[str, Any], db_path: Path | None = None) -> tup
                 {
                     "role": "tool",
                     "tool_call_id": tc.id,
-                    "content": json.dumps(tool_result),
+                    "content": _compact_tool_result_for_llm(fn_name, tool_result),
                 }
             )
 
     if final_content is None:
-        # Final synthesis turn without tools so the model outputs strict JSON text
         messages.append(
             {
                 "role": "user",
                 "content": "Based strictly on the tool outputs above, output ONLY the final JSON audit memo now.",
             }
         )
-        response = client.chat.completions.create(
-            model=config.LLM_MODEL,
-            messages=messages,
-            temperature=0.1,
-        )
+        synth_kwargs: dict[str, Any] = {
+            "model": model_name,
+            "messages": messages,
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+        }
+        if use_low_reasoning:
+            synth_kwargs["reasoning_effort"] = "low"
+        response = _create_completion(client, synth_kwargs)
         final_content = response.choices[0].message.content or "{}"
 
     memo = _extract_json_memo(final_content)
     return memo, trace
+
+
+def _run_live_agent(anomaly: dict[str, Any], db_path: Path | None = None) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Execute live OpenAI-compatible tool-calling loop with Groq fallback model resilience."""
+    if not config.LLM_API_KEY or config.LLM_API_KEY == "your_key_here":
+        raise ValueError("LLM_API_KEY is not configured. Set LLM_API_KEY in backend/.env or enable MOCK_LLM=true.")
+
+    client = OpenAI(
+        base_url=config.LLM_BASE_URL,
+        api_key=config.LLM_API_KEY,
+        max_retries=1,
+        timeout=30.0,
+    )
+
+    candidate_models = [config.LLM_MODEL]
+    if "groq.com" in config.LLM_BASE_URL.lower():
+        for fallback in ("openai/gpt-oss-20b", "openai/gpt-oss-120b"):
+            if fallback not in candidate_models:
+                candidate_models.append(fallback)
+
+    last_exc: Exception | None = None
+    for idx, model_name in enumerate(candidate_models):
+        try:
+            return _run_live_agent_with_model(client, model_name, anomaly, db_path=db_path)
+        except (RateLimitError, BadRequestError, APIConnectionError, APIStatusError, json.JSONDecodeError) as exc:
+            last_exc = exc
+            logger.warning("Live agent failed on model %s (%s): %s", model_name, type(exc).__name__, exc)
+            if idx < len(candidate_models) - 1:
+                continue
+            raise
+
+    assert last_exc is not None
+    raise last_exc
 
 
 def investigate_anomaly(anomaly_id: int, db_path: Path | None = None) -> dict[str, Any]:
