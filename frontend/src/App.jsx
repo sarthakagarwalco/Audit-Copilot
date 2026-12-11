@@ -34,6 +34,7 @@ export default function App() {
   const [systemStatus, setSystemStatus] = useState(null);
   const [anomalies, setAnomalies] = useState([]);
   const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const [filterResetNonce, setFilterResetNonce] = useState(0);
   const [selectedAnomaly, setSelectedAnomaly] = useState(null);
   const [drawerQueue, setDrawerQueue] = useState([]);
   const [policyModal, setPolicyModal] = useState({ open: false, query: '' });
@@ -90,6 +91,19 @@ export default function App() {
     loadData();
   }, [loadData]);
 
+  const resetAllFiltersAndRefresh = async () => {
+    const hasFilter =
+      filters.rule_type !== 'ALL' ||
+      filters.department !== 'ALL' ||
+      filters.review_status !== 'ALL';
+    setFilterResetNonce((n) => n + 1);
+    if (hasFilter) {
+      setFilters(INITIAL_FILTERS);
+    } else {
+      await loadData();
+    }
+  };
+
   const executeRescreen = async () => {
     setScreening(true);
     setBanner(null);
@@ -97,7 +111,7 @@ export default function App() {
       const res = await runScreening();
       setConfirmAction(null);
       setSelectedAnomaly(null);
-      await loadData();
+      await resetAllFiltersAndRefresh();
       setBanner({
         type: 'info',
         text: `Deterministic audit screen completed: ${res.total_flagged} exceptions flagged across ${res.total_screened.toLocaleString()} transactions.`,
@@ -126,8 +140,7 @@ export default function App() {
       const res = await seedAndScreen();
       setConfirmAction(null);
       setSelectedAnomaly(null);
-      setFilters(INITIAL_FILTERS);
-      await loadData();
+      await resetAllFiltersAndRefresh();
       setBanner({
         type: 'info',
         text: `Synthetic ledger restored: ${res.transactions_seeded.toLocaleString()} transactions and ${res.vendors_seeded} vendors seeded (${res.screening.total_flagged} exceptions flagged).`,
@@ -141,7 +154,7 @@ export default function App() {
 
   const handleCsvUploaded = async (res) => {
     setSelectedAnomaly(null);
-    await loadData();
+    await resetAllFiltersAndRefresh();
     const txWord = res.transactions_imported === 1 ? 'transaction' : 'transactions';
     const vendorWord = res.vendors_created === 1 ? 'new vendor' : 'new vendors';
     const flagWord = res.screening.total_flagged === 1 ? 'exception' : 'exceptions';
@@ -170,7 +183,10 @@ export default function App() {
   const handleNavigateQueue = (delta) => {
     if (!selectedAnomaly || drawerQueue.length === 0) return;
     const idx = drawerQueue.findIndex((a) => a.anomaly_id === selectedAnomaly.anomaly_id);
-    if (idx === -1) return;
+    if (idx === -1) {
+      if (delta > 0) setSelectedAnomaly(drawerQueue[0]);
+      return;
+    }
     const next = drawerQueue[idx + delta];
     if (next) setSelectedAnomaly(next);
   };
@@ -350,6 +366,7 @@ export default function App() {
           anomalies={anomalies}
           summary={summary}
           filters={filters}
+          filterResetNonce={filterResetNonce}
           departments={departments}
           onFilterChange={handleFilterChange}
           onResetFilters={() => setFilters(INITIAL_FILTERS)}

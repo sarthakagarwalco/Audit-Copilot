@@ -6,7 +6,7 @@ const SAMPLE_CSV = [
   'tx_id,invoice_no,vendor_id,vendor_name,vendor_risk_tier,vendor_is_approved,employee_id,department,category,amount,tx_timestamp,description,approval_status',
   'TX-99001,INV-CSV-101,VND-9001,Cobalt Edge Advisory,High,0,EMP-310,Finance,Consulting & Advisory,4890.00,2026-12-08T10:15:00Z,Advisory phase 1 split engagement,Pending',
   'TX-99002,INV-CSV-102,VND-9001,Cobalt Edge Advisory,High,0,EMP-310,Finance,Consulting & Advisory,4920.00,2026-12-08T16:40:00Z,Advisory phase 2 split engagement,Missing',
-  'TX-99003,INV-CSV-103,VND-1001,Apex Systems,Low,1,EMP-214,IT,Cloud & SaaS,2850.00,2026-12-06T23:45:00Z,Late-night weekend cloud capacity top-up,Missing',
+  'TX-99003,INV-CSV-103,VND-1001,Clearwater Solutions,Low,1,EMP-214,IT,Cloud & SaaS,2850.00,2026-12-06T23:45:00Z,Late-night weekend cloud capacity top-up,Missing',
 ].join('\n');
 
 export default function CsvUploadModal({ open, onClose, onUploaded }) {
@@ -90,7 +90,11 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-[#0F172A]/45" onClick={onClose} aria-hidden="true" />
+      <div
+        className="fixed inset-0 bg-[#0F172A]/45"
+        onClick={() => !uploading && onClose()}
+        aria-hidden="true"
+      />
       <div
         role="dialog"
         aria-modal="true"
@@ -110,9 +114,10 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
           <button
             ref={closeBtnRef}
             type="button"
+            disabled={uploading}
             onClick={onClose}
             aria-label="Close CSV import dialog"
-            className="rounded border border-[#CBD3DF] bg-white p-1.5 text-[#475569] hover:bg-[#ECEFF3] hover:text-[#111827]"
+            className="rounded border border-[#CBD3DF] bg-white p-1.5 text-[#475569] hover:bg-[#ECEFF3] hover:text-[#111827] disabled:opacity-45"
           >
             <X className="h-4 w-4" />
           </button>
@@ -224,8 +229,9 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
           <div className="flex items-center justify-end gap-2 border-t border-[#DCE1E8] pt-3">
             <button
               type="button"
+              disabled={uploading}
               onClick={onClose}
-              className="min-h-[36px] rounded border border-[#CBD3DF] bg-white px-3.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
+              className="min-h-[36px] rounded border border-[#CBD3DF] bg-white px-3.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-45"
             >
               Cancel
             </button>

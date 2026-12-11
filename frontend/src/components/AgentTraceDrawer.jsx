@@ -257,14 +257,16 @@ export default function AgentTraceDrawer({
     }
   }, [anomalyId, hasInvestigationFlag, anomaly]);
 
+  const isBusy = runningAgent || savingReview;
+
   useEffect(() => {
     if (!anomaly || hasOverlayOpen) return;
     const handleKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !isBusy) onClose();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [anomaly, hasOverlayOpen, onClose]);
+  }, [anomaly, hasOverlayOpen, isBusy, onClose]);
 
   if (!anomaly) return null;
 
@@ -341,7 +343,7 @@ export default function AgentTraceDrawer({
     <div className="fixed inset-0 z-50 flex justify-end">
       <div
         className="fixed inset-0 bg-[#0F172A]/45 transition-opacity"
-        onClick={onClose}
+        onClick={() => !isBusy && onClose()}
         aria-hidden="true"
       />
 
@@ -388,8 +390,15 @@ export default function AgentTraceDrawer({
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <span className="border-x border-[#DCE1E8] px-2 font-mono text-xs text-[#475569] tabular-nums">
-                  {queuePosition + 1}/{queueTotal}
+                <span
+                  className="border-x border-[#DCE1E8] px-2 font-mono text-xs text-[#475569] tabular-nums"
+                  title={
+                    queuePosition < 0
+                      ? 'This item no longer matches the active table filter'
+                      : undefined
+                  }
+                >
+                  {queuePosition >= 0 ? `${queuePosition + 1}/${queueTotal}` : `—/${queueTotal}`}
                 </span>
                 <button
                   type="button"
@@ -406,9 +415,10 @@ export default function AgentTraceDrawer({
             <button
               ref={closeBtnRef}
               type="button"
+              disabled={isBusy}
               onClick={onClose}
               aria-label="Close forensic dossier"
-              className="rounded border border-[#CBD3DF] bg-white p-1.5 text-[#475569] transition-colors hover:bg-[#ECEFF3] hover:text-[#111827]"
+              className="rounded border border-[#CBD3DF] bg-white p-1.5 text-[#475569] transition-colors hover:bg-[#ECEFF3] hover:text-[#111827] disabled:opacity-45"
             >
               <X className="h-4 w-4" />
             </button>

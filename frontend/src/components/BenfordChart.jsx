@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -56,11 +56,25 @@ function BenfordTooltip({ active, payload, label }) {
 }
 
 export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule }) {
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const update = () => setIsCompactViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
   const ruleData = (summary?.by_rule_type || []).map((r) => {
     const meta = RULE_META[r.rule_type] || {};
     return {
       ...r,
       label: meta.shortLabel || r.rule_type,
+      axisLabel: isCompactViewport ? meta.compactAxisLabel || meta.shortLabel || r.rule_type : meta.shortLabel || r.rule_type,
       fullLabel: meta.label || r.rule_type,
       color: meta.chartColor || '#1E40AF',
     };
@@ -114,9 +128,9 @@ export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule
       className="grid grid-cols-1 gap-4 lg:grid-cols-12"
     >
       {/* Left: Flagged Exceptions by Rule Type */}
-      <div className="flex flex-col justify-between rounded-md border border-[#DCE1E8] bg-white p-5 lg:col-span-6 xl:col-span-5">
+      <div className="flex flex-col justify-between rounded-md border border-[#DCE1E8] bg-white p-4 xl:p-5 lg:col-span-6 xl:col-span-5">
         <div>
-          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2 lg:min-h-[42px]">
             <div>
               <h2 className="text-[15px] font-semibold text-[#111827]">
                 Exceptions by Deterministic Rule
@@ -146,9 +160,9 @@ export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule
                 <BarChart data={ruleData} margin={{ top: 8, right: 16, left: -18, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis
-                    dataKey="label"
+                    dataKey="axisLabel"
                     interval={0}
-                    tick={{ fill: '#475569', fontSize: 12, fontWeight: 500 }}
+                    tick={{ fill: '#475569', fontSize: isCompactViewport ? 11 : 12, fontWeight: 500 }}
                     axisLine={{ stroke: '#CBD3DF' }}
                     tickLine={false}
                   />
@@ -218,29 +232,29 @@ export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule
       </div>
 
       {/* Right: Benford's Law First-Digit Analysis */}
-      <div className="flex flex-col justify-between rounded-md border border-[#DCE1E8] bg-white p-5 lg:col-span-6 xl:col-span-7">
+      <div className="flex flex-col justify-between rounded-md border border-[#DCE1E8] bg-white p-4 xl:p-5 lg:col-span-6 xl:col-span-7">
         <div>
-          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-            <div>
+          <div className="mb-3 flex flex-col gap-1.5 lg:min-h-[42px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[15px] font-semibold text-[#111827]">
-                Benford&apos;s Law First-Digit Distribution
+                Benford&apos;s Law Distribution
               </h2>
-              <p className="mt-0.5 text-xs text-[#475569]">
-                Empirical ledger amounts vs. theoretical logarithmic curve (leading digits 1–9)
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {conformity && (
-                <span
-                  className={`rounded border px-2 py-0.5 text-xs font-medium tabular-nums ${conformity.cls}`}
-                >
-                  {conformity.label}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {conformity && (
+                  <span
+                    className={`rounded border px-2 py-0.5 text-xs font-medium tabular-nums ${conformity.cls}`}
+                  >
+                    {conformity.label}
+                  </span>
+                )}
+                <span className="rounded border border-[#DCE1E8] bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-[#334155] tabular-nums">
+                  {totalTx.toLocaleString()} TX
                 </span>
-              )}
-              <span className="rounded border border-[#DCE1E8] bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-[#334155] tabular-nums">
-                {totalTx.toLocaleString()} TX
-              </span>
+              </div>
             </div>
+            <p className="text-xs text-[#475569]">
+              Empirical first digits (1–9) vs. theoretical logarithmic curve
+            </p>
           </div>
 
           <div className="h-56 w-full">

@@ -193,16 +193,23 @@ def _query_anomalies(
         clauses.append("t.department = ?")
         params.append(department)
     if search and search.strip():
-        like = f"%{search.strip().lower()}%"
+        escaped = (
+            search.strip()
+            .lower()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        like = f"%{escaped}%"
         clauses.append(
             """(
-                LOWER(fa.tx_id) LIKE ?
-                OR LOWER(t.invoice_no) LIKE ?
-                OR LOWER(v.vendor_name) LIKE ?
-                OR LOWER(t.vendor_id) LIKE ?
-                OR LOWER(t.employee_id) LIKE ?
-                OR LOWER(t.category) LIKE ?
-                OR LOWER(t.department) LIKE ?
+                LOWER(fa.tx_id) LIKE ? ESCAPE '\\'
+                OR LOWER(t.invoice_no) LIKE ? ESCAPE '\\'
+                OR LOWER(v.vendor_name) LIKE ? ESCAPE '\\'
+                OR LOWER(t.vendor_id) LIKE ? ESCAPE '\\'
+                OR LOWER(t.employee_id) LIKE ? ESCAPE '\\'
+                OR LOWER(t.category) LIKE ? ESCAPE '\\'
+                OR LOWER(t.department) LIKE ? ESCAPE '\\'
             )"""
         )
         params.extend([like] * 7)

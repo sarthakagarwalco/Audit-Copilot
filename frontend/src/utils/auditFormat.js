@@ -2,6 +2,7 @@ export const RULE_META = {
   DUPLICATE_INVOICE: {
     label: 'Duplicate Invoice',
     shortLabel: 'Duplicate',
+    compactAxisLabel: 'Duplicate',
     chartColor: '#B45309',
     badgeCls: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]',
     dotCls: 'bg-[#B45309]',
@@ -9,6 +10,7 @@ export const RULE_META = {
   THRESHOLD_SPLITTING: {
     label: 'Threshold Splitting',
     shortLabel: 'Split Billing',
+    compactAxisLabel: 'Split',
     chartColor: '#B91C1C',
     badgeCls: 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]',
     dotCls: 'bg-[#B91C1C]',
@@ -16,6 +18,7 @@ export const RULE_META = {
   SPEND_OUTLIER: {
     label: 'Spend Outlier',
     shortLabel: 'Spend Outlier',
+    compactAxisLabel: 'Outlier',
     chartColor: '#4338CA',
     badgeCls: 'border-[#C7D2FE] bg-[#EEF2FF] text-[#3730A3]',
     dotCls: 'bg-[#4338CA]',
@@ -23,6 +26,7 @@ export const RULE_META = {
   OFF_HOURS_ENTRY: {
     label: 'Off-Hours Entry',
     shortLabel: 'Off-Hours',
+    compactAxisLabel: 'Off-Hours',
     chartColor: '#0F766E',
     badgeCls: 'border-[#99F6E4] bg-[#F0FDFA] text-[#115E59]',
     dotCls: 'bg-[#0F766E]',

@@ -34,6 +34,7 @@ export default function AnomalyTable({
   anomalies,
   summary,
   filters,
+  filterResetNonce = 0,
   departments,
   onFilterChange,
   onResetFilters,
@@ -86,6 +87,13 @@ export default function AnomalyTable({
   useEffect(() => {
     setPage(1);
   }, [filters.rule_type, filters.department, filters.review_status, searchTerm]);
+
+  useEffect(() => {
+    if (filterResetNonce > 0) {
+      setSearchTerm('');
+      setPage(1);
+    }
+  }, [filterResetNonce]);
 
   const pagedAnomalies = useMemo(() => {
     const start = (safePage - 1) * pageSize;
@@ -285,7 +293,7 @@ export default function AnomalyTable({
                 <button
                   type="button"
                   onClick={() => toggleSort('tx_id')}
-                  className="inline-flex items-center gap-1 hover:text-[#111827]"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.03em] hover:text-[#111827]"
                 >
                   Transaction
                   {renderSortIcon('tx_id')}
@@ -295,7 +303,7 @@ export default function AnomalyTable({
                 <button
                   type="button"
                   onClick={() => toggleSort('vendor_name')}
-                  className="inline-flex items-center gap-1 hover:text-[#111827]"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.03em] hover:text-[#111827]"
                 >
                   Vendor
                   {renderSortIcon('vendor_name')}
@@ -308,7 +316,7 @@ export default function AnomalyTable({
                 <button
                   type="button"
                   onClick={() => toggleSort('amount')}
-                  className="inline-flex items-center gap-1 hover:text-[#111827]"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.03em] hover:text-[#111827]"
                 >
                   Amount
                   {renderSortIcon('amount')}
@@ -321,7 +329,7 @@ export default function AnomalyTable({
                 <button
                   type="button"
                   onClick={() => toggleSort('severity_score')}
-                  className="inline-flex items-center gap-1 hover:text-[#111827]"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.03em] hover:text-[#111827]"
                 >
                   Severity
                   {renderSortIcon('severity_score')}
@@ -331,7 +339,7 @@ export default function AnomalyTable({
                 <button
                   type="button"
                   onClick={() => toggleSort('review_status')}
-                  className="inline-flex items-center gap-1 hover:text-[#111827]"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.03em] hover:text-[#111827]"
                 >
                   Status
                   {renderSortIcon('review_status')}
@@ -428,9 +436,14 @@ export default function AnomalyTable({
                     </td>
 
                     <td className="px-4 py-3">
-                      <div className="font-medium text-[#111827]">{row.department}</div>
-                      <div className="mt-0.5 text-xs text-[#475569]">
-                        {row.category} · <span className="font-mono">{row.employee_id}</span>
+                      <div className="flex items-center gap-1.5 whitespace-nowrap font-medium text-[#111827]">
+                        <span>{row.department}</span>
+                        <span className="font-mono text-xs font-normal text-[#525E70]">
+                          · {row.employee_id}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 whitespace-nowrap text-xs text-[#475569]">
+                        {row.category}
                       </div>
                     </td>
 
