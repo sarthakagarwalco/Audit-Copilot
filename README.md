@@ -1,5 +1,7 @@
 # AuditCopilot — Agentic Financial Audit & Expense Anomaly Platform
 
+**Live Demo:** [https://audit-copilot-production-2dec005f.up.railway.app](https://audit-copilot-production-2dec005f.up.railway.app/)
+
 Full-stack internal audit workbench combining **deterministic SQL/Pandas anomaly screening** with an **Agentic AI investigation loop** (OpenAI-compatible tool calling + TF-IDF policy RAG) and a **human-in-the-loop React dashboard**.
 
 ## Architecture
@@ -65,12 +67,15 @@ docker compose up --build
 ```
 Then open **`http://127.0.0.1:8000/`**.
 
-### Cloud Deployment (Render / Railway / Fly.io)
-Deploy the root [Dockerfile](Dockerfile) directly as a Web Service on port `8000` and set these environment variables in your host's dashboard:
-- `MOCK_LLM=false` (or `true` for offline demo mode)
+### Cloud Deployment (Railway / Render / Fly.io)
+The live production instance runs on **Railway** ([https://audit-copilot-production-2dec005f.up.railway.app](https://audit-copilot-production-2dec005f.up.railway.app/)) using the root [Dockerfile](Dockerfile), edge tracing, and a persistent volume mounted at `/app/storage` (`DATABASE_PATH=/app/storage/audit_copilot.db`).
+
+To deploy your own instance on Railway or Render:
+- Set `PORT=8000` (or let the platform inject `$PORT`), `MOCK_LLM=false` (or `true` for offline demo mode)
 - `LLM_BASE_URL=https://api.groq.com/openai/v1`
 - `LLM_MODEL=openai/gpt-oss-120b`
 - `LLM_API_KEY=<your-api-key>`
+- `DATABASE_PATH=/app/storage/audit_copilot.db` (if attaching a persistent volume)
 
 ### Manual Development Mode
 1. **Backend**:
