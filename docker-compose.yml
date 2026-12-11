@@ -1,0 +1,17 @@
+services:
+  audit-copilot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      - DATABASE_PATH=/app/backend/data/audit_copilot.db
+    volumes:
+      - audit_data:/app/backend/data
+    restart: unless-stopped
+
+volumes:
+  audit_data:
