@@ -330,7 +330,6 @@ export default function AgentTraceDrawer({
     setRawJsonSteps((prev) => ({ ...prev, [step]: !prev[step] }));
   };
 
-  // Derive 3-node Evidence Chain Strip values from trace
   const vendorStep = investigation?.tool_trace?.find((t) => t.tool_name === 'query_vendor_history')?.result;
   const erpStep = investigation?.tool_trace?.find((t) => t.tool_name === 'check_approval_record')?.result;
   const policyClauseShort = investigation ? extractClauseNumber(investigation.violated_policy_clause) : null;
@@ -353,7 +352,6 @@ export default function AgentTraceDrawer({
         aria-label={`Forensic dossier for ${anomaly.tx_id}`}
         className="animate-drawer-in relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-[#DCE1E8] bg-white shadow-2xl"
       >
-        {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#DCE1E8] bg-[#F8FAFC] px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -425,7 +423,6 @@ export default function AgentTraceDrawer({
           </div>
         </div>
 
-        {/* Scrollable Content */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
           {error && (
             <div
@@ -437,7 +434,6 @@ export default function AgentTraceDrawer({
             </div>
           )}
 
-          {/* Deterministic Evidence */}
           <section className="rounded-md border border-[#DCE1E8] bg-[#F8FAFC] p-4">
             <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
               Deterministic Rule Evidence
@@ -484,7 +480,6 @@ export default function AgentTraceDrawer({
             </div>
           </section>
 
-          {/* Evidence Verification Chain */}
           <section aria-label="Evidence Verification Chain">
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
               Evidence Verification Chain
@@ -530,7 +525,6 @@ export default function AgentTraceDrawer({
             </div>
           </section>
 
-          {/* Investigation Section */}
           <section className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-sm font-semibold text-[#111827]">
@@ -587,7 +581,6 @@ export default function AgentTraceDrawer({
               </div>
             ) : (
               <>
-                {/* Structured Audit Memo */}
                 <div className="rounded-md border border-[#DCE1E8] bg-white p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEFF3] pb-3">
                     <div className="flex items-center gap-2">
@@ -632,7 +625,6 @@ export default function AgentTraceDrawer({
                   </div>
                 </div>
 
-                {/* Structured Tool Trace Timeline */}
                 <div>
                   <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
                     Tool Execution Trace ({investigation.tool_trace?.length || 0} checks)
@@ -709,7 +701,6 @@ export default function AgentTraceDrawer({
           </section>
         </div>
 
-        {/* Sticky Auditor Sign-Off Dock */}
         <div className="border-t border-[#DCE1E8] bg-[#F8FAFC] px-5 py-4">
           <label htmlFor="reviewer-notes" className="block text-xs font-semibold text-[#111827]">
             Auditor Sign-Off Notes

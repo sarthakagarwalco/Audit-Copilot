@@ -1,5 +1,3 @@
-"""SQLite database connection management and schema initialization."""
-
 from contextlib import contextmanager
 from pathlib import Path
 import sqlite3
@@ -9,7 +7,7 @@ from . import config
 
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
-    """Create a configured SQLite connection with Row factory and foreign keys."""
+    # Read config dynamically so test fixtures can redirect DATABASE_PATH per test.
     target = db_path or config.DATABASE_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(target), check_same_thread=False)
@@ -20,7 +18,6 @@ def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
 
 @contextmanager
 def db_session(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
-    """Context manager that commits on success and closes the connection."""
     conn = get_connection(db_path)
     try:
         yield conn
@@ -33,7 +30,6 @@ def db_session(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
 
 
 def init_db(db_path: Path | None = None) -> None:
-    """Initialize all SQLite tables if they do not already exist."""
     with db_session(db_path) as conn:
         conn.executescript(
             """

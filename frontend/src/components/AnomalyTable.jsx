@@ -137,7 +137,6 @@ export default function AnomalyTable({
       aria-label="Flagged Exceptions Queue"
       className="overflow-hidden rounded-md border border-[#DCE1E8] bg-white"
     >
-      {/* Top Toolbar */}
       <div className="flex flex-col gap-3 border-b border-[#DCE1E8] px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -168,9 +167,7 @@ export default function AnomalyTable({
           </div>
         </div>
 
-        {/* Status Tabs + Filters + Search */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          {/* Segmented Review Status Tabs */}
           <div
             role="tablist"
             aria-label="Filter exceptions by review status"
@@ -208,7 +205,6 @@ export default function AnomalyTable({
             })}
           </div>
 
-          {/* Rule, Department & Search */}
           <div className="flex flex-wrap items-center gap-2">
             <select
               id="filter-rule-type"
@@ -284,7 +280,6 @@ export default function AnomalyTable({
         </div>
       </div>
 
-      {/* Table */}
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
@@ -525,7 +520,6 @@ export default function AnomalyTable({
         </table>
       </div>
 
-      {/* Pagination Footer */}
       {totalItems > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE1E8] bg-[#F8FAFC] px-5 py-3 text-xs text-[#475569]">
           <div className="flex items-center gap-3 tabular-nums">

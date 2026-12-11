@@ -1,5 +1,3 @@
-"""Lightweight TF-IDF + cosine similarity RAG retriever over corporate_policy.md."""
-
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -17,8 +15,6 @@ class PolicySection:
 
 
 class PolicyRetriever:
-    """Chunks corporate_policy.md by '## ' headers and retrieves top sections via TF-IDF."""
-
     def __init__(self, policy_path: Path | None = None) -> None:
         self.policy_path = policy_path or POLICY_PATH
         self.sections: list[PolicySection] = []
@@ -32,9 +28,8 @@ class PolicyRetriever:
             return
 
         text = self.policy_path.read_text(encoding="utf-8")
-        # Split on level-2 markdown headings (`## Section ...`)
         blocks = re.split(r"(?m)^##\s+", text)
-        parsed: list[PolicySection] = []
+        parsed = []
         for block in blocks:
             block = block.strip()
             if not block or block.startswith("# "):
@@ -57,26 +52,22 @@ class PolicyRetriever:
             self._matrix = self._vectorizer.fit_transform(corpus)
 
     def search(self, query: str, top_k: int = 3) -> list[dict]:
-        """Return top_k matching policy sections with clause numbers, headers, and scores."""
         if not self.sections or self._vectorizer is None or self._matrix is None:
             return []
 
         q_vec = self._vectorizer.transform([query])
         sims = cosine_similarity(q_vec, self._matrix).flatten()
-        ranked_indices = sims.argsort()[::-1][:top_k]
+        ranked = sims.argsort()[::-1][:top_k]
 
-        results = []
-        for idx in ranked_indices:
-            sec = self.sections[int(idx)]
-            results.append(
-                {
-                    "clause_number": sec.clause_number,
-                    "header": sec.header,
-                    "score": round(float(sims[int(idx)]), 4),
-                    "content": sec.content,
-                }
-            )
-        return results
+        return [
+            {
+                "clause_number": self.sections[int(idx)].clause_number,
+                "header": self.sections[int(idx)].header,
+                "score": round(float(sims[int(idx)]), 4),
+                "content": self.sections[int(idx)].content,
+            }
+            for idx in ranked
+        ]
 
 
 _retriever: PolicyRetriever | None = None
@@ -90,5 +81,4 @@ def get_retriever() -> PolicyRetriever:
 
 
 def search_policy_docs(query: str, top_k: int = 3) -> list[dict]:
-    """Public helper used by the agent tool to retrieve top corporate policy clauses."""
     return get_retriever().search(query=query, top_k=top_k)

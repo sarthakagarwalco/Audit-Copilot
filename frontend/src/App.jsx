@@ -221,11 +221,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F4F5F7] text-[#111827]">
-      {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-[#0B1524] bg-[#132238] text-white">
         <div className="mx-auto flex max-w-[1400px] flex-col gap-2.5 px-4 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-3">
           <div className="flex items-center gap-3">
-            {/* Brand Mark */}
             <svg
               width="28"
               height="28"
@@ -291,7 +289,6 @@ export default function App() {
               Re-run Screen
             </button>
 
-            {/* Destructive Reset Action */}
             <span className="mx-1 hidden h-5 w-px bg-white/15 sm:inline-block" aria-hidden="true" />
 
             <button
@@ -308,7 +305,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Workspace */}
       <main className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6">
         {banner && (
           <div

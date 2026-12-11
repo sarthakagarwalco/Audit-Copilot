@@ -1,8 +1,5 @@
-"""Pydantic v2 request and response models for AuditCopilot API."""
-
 from typing import Any, Literal
 from pydantic import BaseModel, Field
-
 
 RuleType = Literal[
     "DUPLICATE_INVOICE",
@@ -98,7 +95,7 @@ class InvestigationResponse(BaseModel):
 
 
 class ReviewUpdateRequest(BaseModel):
-    review_status: Literal["OPEN", "APPROVED_FALSE_POSITIVE", "ESCALATED"]
+    review_status: ReviewStatus
     reviewer_notes: str = Field(default="", max_length=2000)
 
 

@@ -127,7 +127,6 @@ export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule
       aria-label="Analytical Screening Telemetry"
       className="grid grid-cols-1 gap-4 lg:grid-cols-12"
     >
-      {/* Left: Flagged Exceptions by Rule Type */}
       <div className="flex flex-col justify-between rounded-md border border-[#DCE1E8] bg-white p-4 xl:p-5 lg:col-span-6 xl:col-span-5">
         <div>
           <div className="mb-3 flex flex-wrap items-start justify-between gap-2 lg:min-h-[42px]">
@@ -198,7 +197,6 @@ export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule
           </div>
         </div>
 
-        {/* Accessible Keyboard Rule Chips */}
         {ruleData.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1 xl:gap-1.5 border-t border-[#ECEFF3] pt-3">
             {ruleData.map((entry) => {
@@ -231,7 +229,6 @@ export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule
         )}
       </div>
 
-      {/* Right: Benford's Law First-Digit Analysis */}
       <div className="flex flex-col justify-between rounded-md border border-[#DCE1E8] bg-white p-4 xl:p-5 lg:col-span-6 xl:col-span-7">
         <div>
           <div className="mb-3 flex flex-col gap-1.5 lg:min-h-[42px]">
@@ -305,7 +302,6 @@ export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule
           </div>
         </div>
 
-        {/* Aligned Legend & Statistical Footnote */}
         <div className="mt-3 flex min-h-[26px] flex-wrap items-center justify-between gap-3 border-t border-[#ECEFF3] pt-3 text-xs text-[#475569]">
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">

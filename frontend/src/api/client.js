@@ -17,7 +17,7 @@ async function request(path, options = {}) {
         message = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
       }
     } catch {
-      // keep fallback message
+      // Ignore non-JSON error bodies and keep HTTP status fallback.
     }
     const err = new Error(message);
     err.status = res.status;

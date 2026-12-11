@@ -19,7 +19,6 @@ export default function KpiStrip({ summary, loading, activeStatus, onSelectStatu
       className="overflow-hidden rounded-md border border-[#DCE1E8] bg-white"
     >
       <div className="grid grid-cols-1 divide-y divide-[#DCE1E8] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-12 lg:divide-x">
-        {/* Primary Lead Metric: Flagged Exposure */}
         <div className="flex flex-col p-4 sm:border-b sm:border-r sm:border-[#DCE1E8] xl:p-5 lg:col-span-4 lg:border-b-0 lg:border-r-0">
           <div className="flex min-h-[26px] items-center justify-between gap-2">
             <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
@@ -67,7 +66,6 @@ export default function KpiStrip({ summary, loading, activeStatus, onSelectStatu
           </div>
         </div>
 
-        {/* Clickable Queue Segment: Open Exceptions */}
         <button
           type="button"
           onClick={() => onSelectStatus?.(activeStatus === 'OPEN' ? 'ALL' : 'OPEN')}
@@ -106,7 +104,6 @@ export default function KpiStrip({ summary, loading, activeStatus, onSelectStatu
           </p>
         </button>
 
-        {/* Clickable Queue Segment: Escalated Cases */}
         <button
           type="button"
           onClick={() => onSelectStatus?.(activeStatus === 'ESCALATED' ? 'ALL' : 'ESCALATED')}
@@ -141,7 +138,6 @@ export default function KpiStrip({ summary, loading, activeStatus, onSelectStatu
           <p className="mt-auto pt-3 text-xs text-[#475569]">Referred to Audit Lead</p>
         </button>
 
-        {/* Ledger Scope: Total Spend Audited */}
         <div className="flex flex-col p-4 xl:p-5 lg:col-span-3">
           <div className="flex min-h-[26px] items-center justify-between gap-2">
             <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
