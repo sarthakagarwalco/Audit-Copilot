@@ -2,32 +2,127 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-canvas: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-inset: #eceff3;
+  --bg-shell: #132238;
+  --text-primary: #111827;
+  --text-secondary: #475569;
+  --text-muted: #525e70;
+  --border-hairline: #dce1e8;
+  --border-strong: #cbd3df;
+  --accent-primary: #1e40af;
+  --accent-primary-hover: #1e3a8a;
+  --accent-soft: #eff6ff;
+  --status-critical: #b91c1c;
+  --status-critical-bg: #fef2f2;
+  --status-warning: #b45309;
+  --status-warning-bg: #fffbeb;
+  --status-success: #047857;
+  --status-success-bg: #ecfdf5;
+}
+
 @layer base {
   html {
-    color-scheme: dark;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color-scheme: light;
+    font-family: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    accent-color: var(--accent-primary);
+    caret-color: var(--accent-primary);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: #1e40af;
+    color: #ffffff;
+  }
+
+  :focus-visible {
+    outline: 2px solid #1e40af;
+    outline-offset: 2px;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
 
-  /* Custom dark-slate scrollbars */
+  /* Archival stone scrollbar styling */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
 
   ::-webkit-scrollbar-track {
-    background: #0b1120;
+    background: #eceff3;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #334155;
+    background: #c1cad7;
     border-radius: 4px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #475569;
+    background: #9aa7ba;
+  }
+}
+
+@keyframes drawer-slide-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes modal-enter {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-drawer-in {
+  animation: drawer-slide-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-in {
+  animation: modal-enter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drawer-in,
+  .animate-modal-in {
+    animation-duration: 1ms;
+    transform: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
   }
 }

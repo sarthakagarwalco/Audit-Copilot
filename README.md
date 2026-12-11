@@ -37,17 +37,18 @@ flowchart LR
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/health` | Health check (`{"status": "ok"}`) |
+| `GET` | `/api/system/status` | Safe runtime configuration summary (`mock_llm`, active model, policy clause count) |
 | `POST` | `/api/seed` | Reset and seed 50 vendors, 3,000 transactions, 3,000 approvals, and run screening |
 | `POST` | `/api/screen` | Re-run deterministic SQL/Pandas anomaly screening |
 | `GET` | `/api/dashboard/summary` | KPIs, rule breakdown, department list, and Benford's Law distribution |
-| `GET` | `/api/anomalies` | List flagged anomalies (supports `rule_type`, `review_status`, `department`) |
+| `GET` | `/api/anomalies` | List flagged anomalies (supports `rule_type`, `review_status`, `department`, `search`) |
 | `POST` | `/api/anomalies/{anomaly_id}/investigate` | Run AI Agent tool-calling investigation and save trace + memo |
 | `GET` | `/api/anomalies/{anomaly_id}/investigation` | Fetch saved investigation memo and tool trace |
-| `PATCH` | `/api/anomalies/{anomaly_id}/review` | Persist auditor decision (`APPROVED_FALSE_POSITIVE` / `ESCALATED`) and notes |
+| `PATCH` | `/api/anomalies/{anomaly_id}/review` | Persist auditor decision (`OPEN` / `APPROVED_FALSE_POSITIVE` / `ESCALATED`) and notes |
 | `GET` | `/api/policy` | Return parsed numbered sections of `corporate_policy.md` |
 | `POST` | `/api/upload-csv` | Ingest custom transaction CSV rows and immediately re-run screening |
 | `GET` | `/api/export/csv` | Download filtered anomalies and investigation findings as CSV |
-| `GET` | `/api/export/report` | Download formatted Markdown Audit Exception Report |
+| `GET` | `/api/export/report` | Download formatted Markdown Audit Exception Report (`review_status`, `rule_type`, `department`, `search`) |
 
 ## Quick Start
 
@@ -86,11 +87,11 @@ Deploy the root [Dockerfile](Dockerfile) directly as a Web Service on port `8000
 
 ## 2-Minute Demo Walkthrough
 
-1. **Inspect Baseline Telemetry**: Open `http://127.0.0.1:8000/` to review 3,000 screened transactions, the 4 KPI cards, Rule Type breakdown, and Benford's Law curve.
-2. **Filter & Triage**: Click **Threshold Split** in the bar chart (or choose it in the Rule Type filter) to focus on split-billing clusters (`$4,500–$4,999` transactions bypassing the `$5,000` VP threshold).
-3. **Run Agentic Investigation**: Click **Investigate** on any row to open the slide-over drawer, then click **Run AI Agent Investigation**. Inspect the Structured Audit Memo (`RISK`, violated policy clause, evidence summary) and expand the 3-step **Agent Tool Trace Timeline** (`query_vendor_history`, `check_approval_record`, `search_policy_docs`).
-4. **Human-in-the-Loop Escalation**: Add review notes and click **Escalate to Audit Lead**. Confirm **Escalated Cases** increments immediately and persists across page refresh.
-5. **Upload & Export**: Click **Policy** to browse clauses, test **Upload CSV** with **Load Sample Anomaly CSV**, and download the findings via **Export CSV** or **Audit Memo (.md)**.
+1. **Inspect Baseline Telemetry**: Open `http://127.0.0.1:8000/` to review 3,000 screened transactions, the 4-metric KPI strip, Rule Type breakdown, and Benford's Law curve.
+2. **Filter & Triage**: Click **Split Billing** in the bar chart or rule pills (or choose **Threshold Splitting** in the Rule Type filter) to focus on split-billing clusters (`$4,500–$4,999` transactions bypassing the `$5,000` VP threshold).
+3. **Run Agentic Investigation**: Click **Investigate** on any row to open the slide-over drawer, then click **Run Forensic Investigation**. Inspect the Structured Audit Memo (`RISK`, violated policy clause, evidence summary) and expand the 3-step **Tool Execution Trace** (`query_vendor_history`, `check_approval_record`, `search_policy_docs`).
+4. **Human-in-the-Loop Escalation**: Add review notes and click **Escalate to Audit Lead**. Confirm **Escalated** increments immediately and persists across page refresh.
+5. **Upload & Export**: Click **Policy Corpus** to browse clauses, test **Import CSV** with **Load Sample Anomaly CSV**, and download the findings via **Export CSV** or **Audit Memo (.md)**.
 
 ## Running Tests
 ```bash

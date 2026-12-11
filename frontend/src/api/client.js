@@ -27,6 +27,10 @@ async function request(path, options = {}) {
   return res.json();
 }
 
+export function fetchSystemStatus() {
+  return request('/api/system/status');
+}
+
 export function fetchDashboardSummary() {
   return request('/api/dashboard/summary');
 }
@@ -91,11 +95,25 @@ export function getExportCsvUrl(filters = {}) {
   if (filters.department && filters.department !== 'ALL') {
     params.set('department', filters.department);
   }
+  if (filters.search && filters.search.trim()) {
+    params.set('search', filters.search.trim());
+  }
   const qs = params.toString();
   return `${API_BASE}/api/export/csv${qs ? `?${qs}` : ''}`;
 }
 
-export function getExportReportUrl(reviewStatus = 'ESCALATED') {
-  const params = new URLSearchParams({ review_status: reviewStatus });
+export function getExportReportUrl(filters = {}) {
+  const params = new URLSearchParams();
+  const status = filters.review_status || 'ESCALATED';
+  params.set('review_status', status);
+  if (filters.rule_type && filters.rule_type !== 'ALL') {
+    params.set('rule_type', filters.rule_type);
+  }
+  if (filters.department && filters.department !== 'ALL') {
+    params.set('department', filters.department);
+  }
+  if (filters.search && filters.search.trim()) {
+    params.set('search', filters.search.trim());
+  }
   return `${API_BASE}/api/export/report?${params.toString()}`;
 }

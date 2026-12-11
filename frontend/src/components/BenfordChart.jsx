@@ -10,41 +10,21 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
 } from 'recharts';
-
-const RULE_LABELS = {
-  DUPLICATE_INVOICE: 'Duplicate Invoice',
-  THRESHOLD_SPLITTING: 'Threshold Split',
-  SPEND_OUTLIER: 'Spend Outlier',
-  OFF_HOURS_ENTRY: 'Off-Hours Entry',
-};
-
-const RULE_COLORS = {
-  DUPLICATE_INVOICE: '#f59e0b',
-  THRESHOLD_SPLITTING: '#f43f5e',
-  SPEND_OUTLIER: '#a855f7',
-  OFF_HOURS_ENTRY: '#38bdf8',
-};
-
-const formatCurrency = (val) =>
-  new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  }).format(val || 0);
+import { RULE_META, formatCurrency } from '../utils/auditFormat';
 
 function RuleTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const item = payload[0].payload;
   return (
-    <div className="rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs shadow-xl">
-      <p className="font-medium text-slate-100">{item.label}</p>
-      <p className="mt-1 text-slate-300 tabular-nums">
-        Exceptions: <span className="font-mono font-semibold text-white">{item.count}</span>
+    <div className="rounded-md border border-[#CBD3DF] bg-white px-3 py-2 text-xs shadow-md">
+      <p className="font-semibold text-[#111827]">{item.fullLabel}</p>
+      <p className="mt-1 text-[#475569] tabular-nums">
+        Exceptions: <span className="font-semibold text-[#111827]">{item.count}</span>
       </p>
-      <p className="text-slate-300 tabular-nums">
-        Exposure: <span className="font-mono font-semibold text-white">{formatCurrency(item.total_amount)}</span>
+      <p className="text-[#475569] tabular-nums">
+        Exposure:{' '}
+        <span className="font-semibold text-[#111827]">{formatCurrency(item.total_amount, 0)}</span>
       </p>
     </div>
   );
@@ -53,134 +33,281 @@ function RuleTooltip({ active, payload }) {
 function BenfordTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
+  const delta = (Number(row.actual_pct) - Number(row.expected_pct)).toFixed(2);
+  const deltaSign = Number(delta) > 0 ? '+' : '';
   return (
-    <div className="rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs shadow-xl">
-      <p className="font-medium text-slate-100">Leading Digit {label}</p>
-      <p className="mt-1 text-sky-300 tabular-nums">
-        Actual: <span className="font-mono font-semibold">{row.actual_pct}%</span> ({row.count} tx)
+    <div className="rounded-md border border-[#CBD3DF] bg-white px-3 py-2 text-xs shadow-md">
+      <p className="font-semibold text-[#111827]">Leading Digit {label}</p>
+      <p className="mt-1 text-[#1E40AF] tabular-nums">
+        Actual: <span className="font-semibold">{row.actual_pct}%</span> ({row.count.toLocaleString()} tx)
       </p>
-      <p className="text-amber-300 tabular-nums">
-        Expected (Benford): <span className="font-mono font-semibold">{row.expected_pct}%</span>
+      <p className="text-[#B45309] tabular-nums">
+        Benford Expected: <span className="font-semibold">{row.expected_pct}%</span>
+      </p>
+      <p className="mt-0.5 text-[#475569] tabular-nums">
+        Variance:{' '}
+        <span className="font-medium text-[#111827]">
+          {deltaSign}
+          {delta}%
+        </span>
       </p>
     </div>
   );
 }
 
-export default function BenfordChart({ summary, onSelectRule }) {
-  const ruleData = (summary?.by_rule_type || []).map((r) => ({
-    ...r,
-    label: RULE_LABELS[r.rule_type] || r.rule_type,
-    color: RULE_COLORS[r.rule_type] || '#38bdf8',
-  }));
+export default function BenfordChart({ summary, activeRule = 'ALL', onSelectRule }) {
+  const ruleData = (summary?.by_rule_type || []).map((r) => {
+    const meta = RULE_META[r.rule_type] || {};
+    return {
+      ...r,
+      label: meta.shortLabel || r.rule_type,
+      fullLabel: meta.label || r.rule_type,
+      color: meta.chartColor || '#1E40AF',
+    };
+  });
 
   const benfordData = summary?.benfords_law || [];
+  const totalTx = summary?.total_transactions || 0;
+
+  const mad =
+    benfordData.length > 0
+      ? benfordData.reduce(
+          (acc, pt) => acc + Math.abs(Number(pt.actual_pct) - Number(pt.expected_pct)),
+          0
+        ) / benfordData.length
+      : null;
+
+  const maxDeltaPoint =
+    benfordData.length > 0
+      ? benfordData.reduce((best, pt) => {
+          const d = Math.abs(Number(pt.actual_pct) - Number(pt.expected_pct));
+          return d > best.delta ? { digit: pt.digit, delta: d } : best;
+        }, { digit: '1', delta: -1 })
+      : null;
+
+  const conformity =
+    mad === null
+      ? null
+      : totalTx > 0 && totalTx < 100
+      ? {
+          label: `MAD ${mad.toFixed(2)}% · Small Sample (N<100)`,
+          cls: 'border-[#CBD3DF] bg-[#F8FAFC] text-[#334155]',
+        }
+      : mad <= 1.2
+      ? {
+          label: `MAD ${mad.toFixed(2)}% · Conformant`,
+          cls: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]',
+        }
+      : mad <= 1.8
+      ? {
+          label: `MAD ${mad.toFixed(2)}% · Watch`,
+          cls: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]',
+        }
+      : {
+          label: `MAD ${mad.toFixed(2)}% · Skewed`,
+          cls: 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]',
+        };
 
   return (
-    <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <section
+      aria-label="Analytical Screening Telemetry"
+      className="grid grid-cols-1 gap-4 lg:grid-cols-12"
+    >
       {/* Left: Flagged Exceptions by Rule Type */}
-      <div className="rounded-lg border border-slate-800 bg-slate-900/80 p-4 lg:col-span-5">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-100">Flagged Exceptions by Rule Type</h2>
-            <p className="text-xs text-slate-400">Click a bar to filter the anomaly ledger</p>
+      <div className="flex flex-col justify-between rounded-md border border-[#DCE1E8] bg-white p-5 lg:col-span-6 xl:col-span-5">
+        <div>
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold text-[#111827]">
+                Exceptions by Deterministic Rule
+              </h2>
+              <p className="mt-0.5 text-xs text-[#475569]">
+                Select a rule pill or click a bar to filter the queue
+              </p>
+            </div>
+            {activeRule !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => onSelectRule?.('ALL')}
+                className="rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-xs font-medium text-[#1E40AF] transition-colors hover:bg-[#DBEAFE]"
+              >
+                Clear rule filter
+              </button>
+            )}
+          </div>
+
+          <div className="h-56 w-full">
+            {ruleData.length === 0 ? (
+              <div className="flex h-full items-center justify-center rounded border border-dashed border-[#CBD3DF] bg-[#F8FAFC] text-xs text-[#475569]">
+                No screening exceptions recorded
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={ruleData} margin={{ top: 8, right: 16, left: -18, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    interval={0}
+                    tick={{ fill: '#475569', fontSize: 12, fontWeight: 500 }}
+                    axisLine={{ stroke: '#CBD3DF' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fill: '#475569', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip content={<RuleTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }} />
+                  <Bar
+                    dataKey="count"
+                    isAnimationActive={false}
+                    radius={[3, 3, 0, 0]}
+                    cursor="pointer"
+                    maxBarSize={42}
+                    onClick={(entry) => onSelectRule?.(entry.rule_type)}
+                  >
+                    {ruleData.map((entry) => {
+                      const isDimmed = activeRule !== 'ALL' && activeRule !== entry.rule_type;
+                      return (
+                        <Cell
+                          key={entry.rule_type}
+                          fill={entry.color}
+                          fillOpacity={isDimmed ? 0.25 : 0.92}
+                        />
+                      );
+                    })}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
-        <div className="h-64 w-full">
-          {ruleData.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-xs text-slate-500">
-              No screening data available
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={ruleData} margin={{ top: 8, right: 12, left: -16, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={{ stroke: '#334155' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  allowDecimals={false}
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip content={<RuleTooltip />} cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }} />
-                <Bar
-                  dataKey="count"
-                  radius={[4, 4, 0, 0]}
-                  cursor="pointer"
-                  onClick={(entry) => onSelectRule?.(entry.rule_type)}
+
+        {/* Accessible Keyboard Rule Chips */}
+        {ruleData.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1 xl:gap-1.5 border-t border-[#ECEFF3] pt-3">
+            {ruleData.map((entry) => {
+              const isSelected = activeRule === entry.rule_type;
+              return (
+                <button
+                  key={entry.rule_type}
+                  type="button"
+                  onClick={() => onSelectRule?.(entry.rule_type)}
+                  aria-pressed={isSelected}
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-1 text-xs font-medium transition-colors ${
+                    isSelected
+                      ? 'border-[#1E40AF] bg-[#EFF6FF] text-[#1E3A8A]'
+                      : 'border-[#DCE1E8] bg-[#F8FAFC] text-[#334155] hover:border-[#CBD3DF] hover:bg-[#ECEFF3]'
+                  }`}
                 >
-                  {ruleData.map((entry) => (
-                    <Cell key={entry.rule_type} fill={entry.color} fillOpacity={0.9} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: entry.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{entry.label}</span>
+                  <span className="font-mono text-xs text-[#475569] tabular-nums">
+                    {entry.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Right: Benford's Law Analysis */}
-      <div className="rounded-lg border border-slate-800 bg-slate-900/80 p-4 lg:col-span-7">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-100">Benford&apos;s Law First-Digit Distribution</h2>
-            <p className="text-xs text-slate-400">
-              Actual ledger amounts vs. theoretical Benford curve (digits 1–9)
-            </p>
-          </div>
-          <span className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-            3,000 TX SAMPLE
-          </span>
-        </div>
-        <div className="h-64 w-full">
-          {benfordData.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-xs text-slate-500">
-              No Benford distribution computed
+      {/* Right: Benford's Law First-Digit Analysis */}
+      <div className="flex flex-col justify-between rounded-md border border-[#DCE1E8] bg-white p-5 lg:col-span-6 xl:col-span-7">
+        <div>
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold text-[#111827]">
+                Benford&apos;s Law First-Digit Distribution
+              </h2>
+              <p className="mt-0.5 text-xs text-[#475569]">
+                Empirical ledger amounts vs. theoretical logarithmic curve (leading digits 1–9)
+              </p>
             </div>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={benfordData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis
-                  dataKey="digit"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={{ stroke: '#334155' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  unit="%"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip content={<BenfordTooltip />} cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }} />
-                <Legend
-                  wrapperStyle={{ fontSize: '11px', color: '#cbd5e1' }}
-                  iconSize={10}
-                />
-                <Bar
-                  dataKey="actual_pct"
-                  name="Actual %"
-                  fill="#0ea5e9"
-                  fillOpacity={0.85}
-                  radius={[4, 4, 0, 0]}
-                  barSize={26}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="expected_pct"
-                  name="Expected Benford %"
-                  stroke="#f59e0b"
-                  strokeWidth={2.5}
-                  dot={{ r: 3.5, fill: '#f59e0b', strokeWidth: 0 }}
-                  activeDot={{ r: 5 }}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {conformity && (
+                <span
+                  className={`rounded border px-2 py-0.5 text-xs font-medium tabular-nums ${conformity.cls}`}
+                >
+                  {conformity.label}
+                </span>
+              )}
+              <span className="rounded border border-[#DCE1E8] bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs font-medium text-[#334155] tabular-nums">
+                {totalTx.toLocaleString()} TX
+              </span>
+            </div>
+          </div>
+
+          <div className="h-56 w-full">
+            {benfordData.length === 0 ? (
+              <div className="flex h-full items-center justify-center rounded border border-dashed border-[#CBD3DF] bg-[#F8FAFC] text-xs text-[#475569]">
+                No Benford distribution computed
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={benfordData} margin={{ top: 8, right: 10, left: -14, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis
+                    dataKey="digit"
+                    interval={0}
+                    tick={{ fill: '#475569', fontSize: 12, fontWeight: 500 }}
+                    axisLine={{ stroke: '#CBD3DF' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    unit="%"
+                    tick={{ fill: '#475569', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip content={<BenfordTooltip />} cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }} />
+                  <Bar
+                    dataKey="actual_pct"
+                    name="Actual Ledger %"
+                    isAnimationActive={false}
+                    fill="#1E40AF"
+                    fillOpacity={0.85}
+                    radius={[3, 3, 0, 0]}
+                    maxBarSize={26}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="expected_pct"
+                    name="Expected Benford %"
+                    isAnimationActive={false}
+                    stroke="#D97706"
+                    strokeWidth={2.25}
+                    dot={{ r: 3.5, fill: '#D97706', strokeWidth: 0 }}
+                    activeDot={{ r: 5 }}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+
+        {/* Aligned Legend & Statistical Footnote */}
+        <div className="mt-3 flex min-h-[26px] flex-wrap items-center justify-between gap-3 border-t border-[#ECEFF3] pt-3 text-xs text-[#475569]">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
+              <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#1E40AF]" aria-hidden="true" />
+              Actual Ledger %
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
+              <span className="inline-block h-0.5 w-3.5 bg-[#D97706]" aria-hidden="true" />
+              Expected Benford %
+            </span>
+          </div>
+          {maxDeltaPoint && (
+            <span className="tabular-nums">
+              Peak variance: Digit <strong className="font-semibold text-[#111827]">{maxDeltaPoint.digit}</strong>{' '}
+              ({maxDeltaPoint.delta.toFixed(2)}%)
+            </span>
           )}
         </div>
       </div>

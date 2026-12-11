@@ -5,11 +5,13 @@ import csv
 from datetime import datetime, timezone
 import io
 import json
+import math
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+import pandas as pd
 
 from .agent import investigate_anomaly
 from .analytics import compute_benfords_law, run_audit_screen
@@ -27,6 +29,7 @@ from .schemas import (
     ReviewUpdateResponse,
     ScreenResponse,
     SeedResponse,
+    SystemStatusResponse,
 )
 from .seed_data import DEPARTMENTS, seed_database
 
@@ -62,6 +65,20 @@ app.add_middleware(
 @app.get("/api/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/system/status", response_model=SystemStatusResponse)
+def system_status() -> SystemStatusResponse:
+    """Return safe runtime configuration status without leaking credentials."""
+    from . import config as app_config
+
+    retriever = get_retriever()
+    return SystemStatusResponse(
+        mock_llm=app_config.MOCK_LLM,
+        llm_model="Deterministic Tool Simulator (MOCK_LLM)" if app_config.MOCK_LLM else app_config.LLM_MODEL,
+        policy_clauses=len(retriever.sections),
+        database_exists=app_config.DATABASE_PATH.exists(),
+    )
 
 
 @app.post("/api/seed", response_model=SeedResponse)
@@ -161,6 +178,7 @@ def _query_anomalies(
     rule_type: str | None = None,
     review_status: str | None = None,
     department: str | None = None,
+    search: str | None = None,
 ) -> list[dict]:
     """Shared parameterized query for listing/exporting flagged anomalies with investigation metadata."""
     clauses = []
@@ -174,6 +192,20 @@ def _query_anomalies(
     if department and department != "ALL":
         clauses.append("t.department = ?")
         params.append(department)
+    if search and search.strip():
+        like = f"%{search.strip().lower()}%"
+        clauses.append(
+            """(
+                LOWER(fa.tx_id) LIKE ?
+                OR LOWER(t.invoice_no) LIKE ?
+                OR LOWER(v.vendor_name) LIKE ?
+                OR LOWER(t.vendor_id) LIKE ?
+                OR LOWER(t.employee_id) LIKE ?
+                OR LOWER(t.category) LIKE ?
+                OR LOWER(t.department) LIKE ?
+            )"""
+        )
+        params.extend([like] * 7)
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 
@@ -220,9 +252,15 @@ def list_anomalies(
     rule_type: str | None = Query(default=None),
     review_status: str | None = Query(default=None),
     department: str | None = Query(default=None),
+    search: str | None = Query(default=None),
 ) -> list[AnomalyItem]:
     """List flagged anomalies joined with transaction, vendor, and investigation metadata."""
-    rows = _query_anomalies(rule_type=rule_type, review_status=review_status, department=department)
+    rows = _query_anomalies(
+        rule_type=rule_type,
+        review_status=review_status,
+        department=department,
+        search=search,
+    )
     return [
         AnomalyItem(
             anomaly_id=r["anomaly_id"],
@@ -298,7 +336,11 @@ def get_investigation(anomaly_id: int) -> InvestigationResponse:
 @app.patch("/api/anomalies/{anomaly_id}/review", response_model=ReviewUpdateResponse)
 def review_anomaly(anomaly_id: int, payload: ReviewUpdateRequest) -> ReviewUpdateResponse:
     """Update human-in-the-loop review_status, reviewer_notes, and reviewed_at."""
-    reviewed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    reviewed_at = (
+        None
+        if payload.review_status == "OPEN"
+        else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
     with db_session() as conn:
         existing = conn.execute(
             "SELECT anomaly_id FROM flagged_anomalies WHERE anomaly_id = ?",
@@ -357,8 +399,9 @@ REQUIRED_CSV_COLUMNS = (
 @app.post("/api/upload-csv", response_model=CsvUploadResponse)
 def upload_transactions_csv(payload: CsvUploadRequest) -> CsvUploadResponse:
     """Ingest custom transactions from CSV text, upsert vendors/approvals, and run screening."""
-    reader = csv.DictReader(io.StringIO(payload.csv_text.strip()))
-    fieldnames = [f.strip() for f in (reader.fieldnames or [])]
+    cleaned_csv = payload.csv_text.lstrip("\ufeff").strip()
+    reader = csv.DictReader(io.StringIO(cleaned_csv))
+    fieldnames = [f.lstrip("\ufeff").strip() for f in (reader.fieldnames or [])]
     missing_cols = [c for c in REQUIRED_CSV_COLUMNS if c not in fieldnames]
     if missing_cols:
         raise HTTPException(
@@ -379,12 +422,20 @@ def upload_transactions_csv(payload: CsvUploadRequest) -> CsvUploadResponse:
                 )
         try:
             amount = round(float(row["amount"]), 2)
-            if amount <= 0:
-                raise ValueError("must be positive")
+            if not math.isfinite(amount) or amount <= 0:
+                raise ValueError("must be a finite positive number")
         except ValueError as exc:
             raise HTTPException(
                 status_code=400,
                 detail=f"Row {idx}: invalid amount '{row.get('amount')}' ({exc}).",
+            ) from exc
+
+        try:
+            pd.to_datetime(row["tx_timestamp"], utc=True)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Row {idx}: invalid tx_timestamp '{row.get('tx_timestamp')}'. Use ISO-8601 format such as 2026-12-08T10:15:00Z.",
             ) from exc
 
         parsed_rows.append((row, amount))
@@ -484,9 +535,15 @@ def export_anomalies_csv(
     rule_type: str | None = Query(default=None),
     review_status: str | None = Query(default=None),
     department: str | None = Query(default=None),
+    search: str | None = Query(default=None),
 ) -> Response:
     """Export filtered flagged anomalies and AI investigation findings as CSV."""
-    rows = _query_anomalies(rule_type=rule_type, review_status=review_status, department=department)
+    rows = _query_anomalies(
+        rule_type=rule_type,
+        review_status=review_status,
+        department=department,
+        search=search,
+    )
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -551,17 +608,32 @@ def export_anomalies_csv(
 @app.get("/api/export/report")
 def export_audit_report(
     review_status: str = Query(default="ESCALATED"),
+    rule_type: str | None = Query(default=None),
+    department: str | None = Query(default=None),
+    search: str | None = Query(default=None),
 ) -> Response:
-    """Export a formatted Markdown Audit Memo Report for escalated (or all) anomalies."""
-    rows = _query_anomalies(review_status=None if review_status == "ALL" else review_status)
+    """Export a formatted Markdown Audit Memo Report for filtered or escalated anomalies."""
+    rows = _query_anomalies(
+        rule_type=rule_type,
+        review_status=None if review_status == "ALL" else review_status,
+        department=department,
+        search=search,
+    )
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     total_exposure = sum(float(r["amount"]) for r in rows)
+    scope_parts = [f"Status={review_status}"]
+    if rule_type and rule_type != "ALL":
+        scope_parts.append(f"Rule={rule_type}")
+    if department and department != "ALL":
+        scope_parts.append(f"Department={department}")
+    if search and search.strip():
+        scope_parts.append(f"Search={search.strip()}")
 
     lines = [
         "# AuditCopilot — Internal Audit Exception Report",
         "",
         f"- **Generated:** {generated_at}",
-        f"- **Filter Scope:** `{review_status}`",
+        f"- **Filter Scope:** `{' | '.join(scope_parts)}`",
         f"- **Exceptions Included:** {len(rows)}",
         f"- **Total Exposure ($):** ${total_exposure:,.2f}",
         "",

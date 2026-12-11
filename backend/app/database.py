@@ -5,12 +5,12 @@ from pathlib import Path
 import sqlite3
 from typing import Iterator
 
-from .config import DATABASE_PATH
+from . import config
 
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
     """Create a configured SQLite connection with Row factory and foreign keys."""
-    target = db_path or DATABASE_PATH
+    target = db_path or config.DATABASE_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(target), check_same_thread=False)
     conn.row_factory = sqlite3.Row

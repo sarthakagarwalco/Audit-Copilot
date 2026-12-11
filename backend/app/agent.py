@@ -228,8 +228,10 @@ def _extract_json_memo(raw_text: str) -> dict[str, str]:
             cleaned = brace_match.group(0)
 
     data = json.loads(cleaned)
+    raw_risk = str(data.get("risk_level", "HIGH")).upper().strip()
+    risk_level = next((lvl for lvl in ("CRITICAL", "HIGH", "MEDIUM", "LOW") if lvl in raw_risk), "HIGH")
     return {
-        "risk_level": str(data.get("risk_level", "HIGH")).upper(),
+        "risk_level": risk_level,
         "violated_policy_clause": str(data.get("violated_policy_clause", "Section 9.1 - Record Retention, Audit Trail, and Escalation Protocol")),
         "evidence_summary": str(data.get("evidence_summary", "")),
         "recommended_action": str(data.get("recommended_action", "")),

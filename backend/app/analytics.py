@@ -143,7 +143,12 @@ def run_audit_screen(db_path: Path | None = None) -> dict:
         if df.empty:
             conn.execute("DELETE FROM audit_investigations;")
             conn.execute("DELETE FROM flagged_anomalies;")
-            return {"total_screened": 0, "total_flagged": 0, "by_rule": {}}
+            return {
+                "total_screened": 0,
+                "total_flagged": 0,
+                "by_rule": {},
+                "screened_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
 
         df["ts"] = pd.to_datetime(df["tx_timestamp"], utc=True)
 

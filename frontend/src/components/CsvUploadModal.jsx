@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { X, Upload, FileSpreadsheet, Loader2, Download } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { X, Upload, FileSpreadsheet, Loader2, Download, AlertTriangle } from 'lucide-react';
 import { uploadTransactionsCsv } from '../api/client';
 
 const SAMPLE_CSV = [
@@ -14,16 +14,34 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const fileInputRef = useRef(null);
+  const closeBtnRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
     setError('');
+    setReplaceExisting(false);
+    requestAnimationFrame(() => closeBtnRef.current?.focus());
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !uploading) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, uploading, onClose]);
+
+  const csvSummary = useMemo(() => {
+    const lines = csvText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return { rows: 0, columns: 0 };
+    const cols = lines[0].split(',').filter(Boolean).length;
+    return { rows: Math.max(0, lines.length - 1), columns: cols };
+  }, [csvText]);
 
   if (!open) return null;
 
@@ -33,6 +51,7 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
     const text = await file.text();
     setCsvText(text);
     setError('');
+    e.target.value = '';
   };
 
   const handleDownloadTemplate = () => {
@@ -48,7 +67,7 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!csvText.trim()) {
-      setError('Please select a CSV file or paste CSV rows first.');
+      setError('Select a .csv file, load the sample batch, or paste CSV rows before importing.');
       return;
     }
     setUploading(true);
@@ -60,6 +79,7 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
       });
       onUploaded?.(res);
       setCsvText('');
+      setReplaceExisting(false);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -70,32 +90,29 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+      <div className="fixed inset-0 bg-[#0F172A]/45" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Upload Transactions CSV"
-        className="relative z-10 flex w-full max-w-2xl flex-col rounded-lg border border-slate-800 bg-slate-900 shadow-2xl"
+        aria-label="Import Transactions CSV"
+        className="animate-modal-in relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-md border border-[#DCE1E8] bg-white shadow-2xl"
       >
-        <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-5 py-4">
+        <div className="flex items-center justify-between gap-4 border-b border-[#DCE1E8] bg-[#F8FAFC] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="h-4 w-4 text-sky-400" />
+            <FileSpreadsheet className="h-4 w-4 text-[#1E40AF]" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">Upload Transactions CSV</h2>
-              <p className="text-xs text-slate-400">
-                Ingest custom expense ledger rows and immediately run deterministic screening
+              <h2 className="text-sm font-semibold text-[#111827]">Import Transactions CSV</h2>
+              <p className="text-xs text-[#475569]">
+                Append or replace ledger transactions and immediately re-run deterministic screening
               </p>
             </div>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
-            aria-label="Close CSV upload modal"
-            className="rounded-md border border-slate-800 p-1.5 text-slate-400 hover:border-slate-700 hover:bg-slate-800 hover:text-slate-100"
+            aria-label="Close CSV import dialog"
+            className="rounded border border-[#CBD3DF] bg-white p-1.5 text-[#475569] hover:bg-[#ECEFF3] hover:text-[#111827]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -103,92 +120,128 @@ export default function CsvUploadModal({ open, onClose, onUploaded }) {
 
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
           {error && (
-            <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+            <div
+              role="alert"
+              className="rounded border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]"
+            >
               {error}
             </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
-              <Upload className="h-3.5 w-3.5 text-sky-400" />
-              Choose .csv file
+            <div>
               <input
+                ref={fileInputRef}
                 id="csv-file-input"
                 name="csv_file"
                 type="file"
                 accept=".csv,text/csv"
                 onChange={handleFileChange}
-                className="hidden"
+                className="sr-only"
               />
-            </label>
-
-            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setCsvText(SAMPLE_CSV)}
-                className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-sky-300 hover:bg-slate-800"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded border border-[#CBD3DF] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#111827] hover:bg-[#ECEFF3]"
+              >
+                <Upload className="h-3.5 w-3.5 text-[#1E40AF]" aria-hidden="true" />
+                Choose .csv file
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCsvText(SAMPLE_CSV);
+                  setError('');
+                }}
+                className="min-h-[34px] rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1.5 text-xs font-medium text-[#1E40AF] hover:bg-[#DBEAFE]"
               >
                 Load Sample Anomaly CSV
               </button>
               <button
                 type="button"
                 onClick={handleDownloadTemplate}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded border border-[#CBD3DF] bg-white px-2.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
               >
-                <Download className="h-3 w-3" />
+                <Download className="h-3 w-3" aria-hidden="true" />
                 Template
               </button>
             </div>
           </div>
 
           <div>
-            <label htmlFor="csv-textarea" className="block text-[11px] font-medium text-slate-400">
-              Required columns: <span className="font-mono text-slate-300">tx_id, invoice_no, vendor_id, employee_id, department, category, amount, tx_timestamp, description</span>
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="csv-textarea" className="text-xs font-medium text-[#475569]">
+                Required columns:{' '}
+                <span className="font-mono text-[#111827]">
+                  tx_id, invoice_no, vendor_id, employee_id, department, category, amount, tx_timestamp, description
+                </span>
+              </label>
+              {csvSummary.rows > 0 && (
+                <span className="font-mono text-xs font-medium text-[#1E40AF] tabular-nums">
+                  {csvSummary.rows} {csvSummary.rows === 1 ? 'row' : 'rows'} detected
+                </span>
+              )}
+            </div>
             <textarea
               id="csv-textarea"
               name="csv_text"
-              rows={8}
+              rows={7}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               placeholder="Paste CSV header and transaction rows here..."
-              className="mt-1.5 w-full rounded-md border border-slate-700 bg-slate-950 p-3 font-mono text-[11px] text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+              className="mt-1.5 w-full rounded border border-[#CBD3DF] bg-[#F8FAFC] p-3 font-mono text-base text-[#111827] placeholder:text-[#525E70] focus:border-[#1E40AF] focus:bg-white focus:outline-none sm:text-xs"
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-300">
-            <input
-              id="csv-replace-existing"
-              name="replace_existing"
-              type="checkbox"
-              checked={replaceExisting}
-              onChange={(e) => setReplaceExisting(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-sky-500"
-            />
-            Replace existing transactions before importing (unchecked appends to current ledger)
-          </label>
+          <div className="rounded border border-[#DCE1E8] bg-[#F8FAFC] p-3">
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[#111827]">
+              <input
+                id="csv-replace-existing"
+                name="replace_existing"
+                type="checkbox"
+                checked={replaceExisting}
+                onChange={(e) => setReplaceExisting(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-[#CBD3DF] text-[#1E40AF]"
+              />
+              <span>
+                <strong className="font-semibold">Replace existing ledger</strong> before importing
+                <span className="block text-xs text-[#475569]">
+                  Unchecked appends rows to the current dataset. Re-screening clears open/prior review states.
+                </span>
+              </span>
+            </label>
+            {replaceExisting && (
+              <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#991B1B]">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Replacing deletes all existing transactions, anomalies, and saved investigations.
+              </p>
+            )}
+          </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
+          <div className="flex items-center justify-end gap-2 border-t border-[#DCE1E8] pt-3">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700"
+              className="min-h-[36px] rounded border border-[#CBD3DF] bg-white px-3.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={uploading}
-              className="inline-flex items-center gap-1.5 rounded-md bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
             >
               {uploading ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   Importing &amp; Screening...
                 </>
               ) : (
                 <>
-                  <Upload className="h-3.5 w-3.5" />
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                   Import &amp; Run Screen
                 </>
               )}

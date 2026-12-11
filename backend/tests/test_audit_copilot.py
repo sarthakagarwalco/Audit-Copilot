@@ -149,3 +149,66 @@ def test_api_endpoints_end_to_end(isolated_env: Path):
         r_legal = client.get("/api/anomalies", params={"department": "Legal"})
         assert r_legal.status_code == 200
         assert len(r_legal.json()) == 2
+
+        # System status endpoint exposes safe config metadata
+        r_sys = client.get("/api/system/status")
+        assert r_sys.status_code == 200
+        sys_data = r_sys.json()
+        assert sys_data["mock_llm"] is True
+        assert sys_data["policy_clauses"] >= 10
+        assert "llm_model" in sys_data
+
+        # Re-open escalated anomaly back to OPEN
+        r_reopen = client.patch(
+            f"/api/anomalies/{first_id}/review",
+            json={"review_status": "OPEN", "reviewer_notes": "Re-opened for further validation"},
+        )
+        assert r_reopen.status_code == 200
+        assert r_reopen.json()["review_status"] == "OPEN"
+        assert r_reopen.json()["reviewed_at"] is None
+
+        # Markdown report supports rule_type & department filters
+        r_rep_filtered = client.get(
+            "/api/export/report",
+            params={"review_status": "ALL", "department": "Legal", "rule_type": "THRESHOLD_SPLITTING"},
+        )
+        assert r_rep_filtered.status_code == 200
+        assert "TX-88001" in r_rep_filtered.text
+
+        # CSV upload rejects invalid timestamp and non-finite amount
+        bad_ts_csv = "\n".join(
+            [
+                "tx_id,invoice_no,vendor_id,employee_id,department,category,amount,tx_timestamp,description",
+                "TX-88003,INV-88003,VND-8801,EMP-881,Legal,Consulting & Advisory,4500.00,not-a-timestamp,Bad date",
+            ]
+        )
+        assert client.post("/api/upload-csv", json={"csv_text": bad_ts_csv}).status_code == 400
+
+        bad_amt_csv = "\n".join(
+            [
+                "tx_id,invoice_no,vendor_id,employee_id,department,category,amount,tx_timestamp,description",
+                "TX-88004,INV-88004,VND-8801,EMP-881,Legal,Consulting & Advisory,inf,2026-12-08T10:00:00Z,Inf amt",
+            ]
+        )
+        assert client.post("/api/upload-csv", json={"csv_text": bad_amt_csv}).status_code == 400
+
+        # Excel-style UTF-8 BOM CSV upload + search-filtered exports
+        bom_csv = "\ufeff" + "\n".join(
+            [
+                "tx_id,invoice_no,vendor_id,vendor_name,vendor_risk_tier,vendor_is_approved,employee_id,department,category,amount,tx_timestamp,description,approval_status",
+                "TX-88005,INV-88005,VND-8802,BOM Vendor Corp,High,0,EMP-882,Legal,Consulting & Advisory,2650.00,2026-12-06T23:30:00Z,Weekend BOM upload test,Missing",
+            ]
+        )
+        r_bom = client.post("/api/upload-csv", json={"csv_text": bom_csv, "replace_existing": False})
+        assert r_bom.status_code == 200
+        assert r_bom.json()["transactions_imported"] == 1
+
+        r_csv_search = client.get("/api/export/csv", params={"search": "TX-88005"})
+        assert r_csv_search.status_code == 200
+        assert "TX-88005" in r_csv_search.text
+        assert "TX-88001" not in r_csv_search.text
+
+        r_rep_search = client.get("/api/export/report", params={"review_status": "ALL", "search": "BOM Vendor"})
+        assert r_rep_search.status_code == 200
+        assert "TX-88005" in r_rep_search.text
+        assert "Search=BOM Vendor" in r_rep_search.text

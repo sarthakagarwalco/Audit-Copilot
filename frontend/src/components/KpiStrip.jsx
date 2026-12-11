@@ -1,79 +1,172 @@
 import React from 'react';
-import { DollarSign, AlertTriangle, ShieldAlert, FileCheck2 } from 'lucide-react';
+import { formatCurrency } from '../utils/auditFormat';
 
-const formatCurrency = (val) =>
-  new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  }).format(val || 0);
+export default function KpiStrip({ summary, loading, activeStatus, onSelectStatus }) {
+  const totalExceptions = summary?.exception_count || 0;
+  const openCount = summary?.open_exceptions || 0;
+  const escalatedCount = summary?.escalated_cases || 0;
+  const clearedCount = summary?.approved_false_positives || 0;
 
-export default function KpiStrip({ summary, loading }) {
-  const cards = [
-    {
-      label: 'Total Spend Audited',
-      value: summary ? formatCurrency(summary.total_spend_audited) : '—',
-      sub: summary
-        ? `${summary.total_transactions.toLocaleString()} transactions screened`
-        : 'Loading ledger...',
-      icon: DollarSign,
-      accent: 'text-sky-400',
-      iconBg: 'bg-sky-500/10 border-sky-500/20',
-    },
-    {
-      label: 'Flagged Spend ($)',
-      value: summary ? formatCurrency(summary.total_flagged_value) : '—',
-      sub: summary
-        ? `${summary.exception_rate_pct}% exception rate (${summary.exception_count} findings)`
-        : 'Calculating exposure...',
-      icon: AlertTriangle,
-      accent: 'text-amber-400',
-      iconBg: 'bg-amber-500/10 border-amber-500/20',
-    },
-    {
-      label: 'Open Exceptions',
-      value: summary ? summary.open_exceptions.toLocaleString() : '—',
-      sub: summary
-        ? `${summary.approved_false_positives} cleared as false positive`
-        : 'Awaiting auditor review',
-      icon: FileCheck2,
-      accent: 'text-emerald-400',
-      iconBg: 'bg-emerald-500/10 border-emerald-500/20',
-    },
-    {
-      label: 'Escalated Cases',
-      value: summary ? summary.escalated_cases.toLocaleString() : '—',
-      sub: 'Referred to Audit Lead',
-      icon: ShieldAlert,
-      accent: 'text-rose-400',
-      iconBg: 'bg-rose-500/10 border-rose-500/20',
-    },
-  ];
+  const openPct = totalExceptions > 0 ? (openCount / totalExceptions) * 100 : 0;
+  const escalatedPct = totalExceptions > 0 ? (escalatedCount / totalExceptions) * 100 : 0;
+  const clearedPct = totalExceptions > 0 ? (clearedCount / totalExceptions) * 100 : 0;
+
+  const isLoadingInitial = loading && !summary;
 
   return (
-    <section aria-label="Key Audit Metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((card) => {
-        const Icon = card.icon;
-        return (
-          <div
-            key={card.label}
-            className="rounded-lg border border-slate-800 bg-slate-900/80 p-4 transition-colors hover:border-slate-700"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-400">{card.label}</p>
-                <p className="mt-1.5 font-mono text-2xl font-semibold tracking-tight text-slate-100 tabular-nums">
-                  {loading && !summary ? '—' : card.value}
-                </p>
-              </div>
-              <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md border ${card.iconBg}`}>
-                <Icon className={`h-4 w-4 ${card.accent}`} />
-              </div>
-            </div>
-            <p className="mt-2.5 text-xs text-slate-400 tabular-nums">{card.sub}</p>
+    <section
+      aria-label="Executive Audit Telemetry"
+      className="overflow-hidden rounded-md border border-[#DCE1E8] bg-white"
+    >
+      <div className="grid grid-cols-1 divide-y divide-[#DCE1E8] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-12 lg:divide-x">
+        {/* Primary Lead Metric: Flagged Exposure */}
+        <div className="p-5 sm:border-b sm:border-r sm:border-[#DCE1E8] lg:col-span-4 lg:border-b-0 lg:border-r-0">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
+              Flagged Exposure
+            </span>
+            {summary && (
+              <span className="text-xs font-medium text-[#525E70] tabular-nums">
+                {summary.exception_rate_pct}% of screened volume
+              </span>
+            )}
           </div>
-        );
-      })}
+
+          {isLoadingInitial ? (
+            <div className="mt-3 h-8 w-40 animate-pulse rounded bg-[#ECEFF3]" />
+          ) : (
+            <p className="mt-2 text-[1.875rem] font-bold leading-none tracking-[-0.025em] text-[#111827] tabular-nums">
+              {summary ? formatCurrency(summary.total_flagged_value, 0) : '—'}
+            </p>
+          )}
+
+          <div className="mt-3.5">
+            <div
+              className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#ECEFF3]"
+              role="img"
+              aria-label={`Triage progress: ${openCount} open, ${escalatedCount} escalated, ${clearedCount} false positive`}
+            >
+              <div
+                className="bg-[#64748B] transition-all duration-200"
+                style={{ width: `${openPct}%` }}
+              />
+              <div
+                className="bg-[#B91C1C] transition-all duration-200"
+                style={{ width: `${escalatedPct}%` }}
+              />
+              <div
+                className="bg-[#047857] transition-all duration-200"
+                style={{ width: `${clearedPct}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-[#475569] tabular-nums">
+              {summary
+                ? `${totalExceptions.toLocaleString()} findings · ${openCount} open · ${escalatedCount} escalated · ${clearedCount} cleared`
+                : 'Computing exposure metrics...'}
+            </p>
+          </div>
+        </div>
+
+        {/* Clickable Queue Segment: Open Exceptions */}
+        <button
+          type="button"
+          onClick={() => onSelectStatus?.(activeStatus === 'OPEN' ? 'ALL' : 'OPEN')}
+          aria-pressed={activeStatus === 'OPEN'}
+          className={`group flex flex-col justify-between p-5 text-left transition-colors sm:border-b sm:border-[#DCE1E8] lg:col-span-3 lg:border-b-0 ${
+            activeStatus === 'OPEN'
+              ? 'bg-[#EFF6FF] shadow-[inset_0_-2px_0_0_#1E40AF]'
+              : 'bg-white hover:bg-[#F8FAFC]'
+          }`}
+        >
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
+              Open Queue
+            </span>
+            <span
+              className={`rounded border px-2 py-0.5 text-xs font-medium transition-opacity ${
+                activeStatus === 'OPEN'
+                  ? 'border-[#BFDBFE] bg-white text-[#1E40AF] opacity-100'
+                  : 'border-[#DCE1E8] bg-[#F8FAFC] text-[#475569] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+              }`}
+            >
+              {activeStatus === 'OPEN' ? 'Filtered' : 'Filter'}
+            </span>
+          </div>
+          {isLoadingInitial ? (
+            <div className="mt-3 h-7 w-20 animate-pulse rounded bg-[#ECEFF3]" />
+          ) : (
+            <p className="mt-2 text-2xl font-semibold leading-none tracking-tight text-[#111827] tabular-nums">
+              {summary ? openCount.toLocaleString() : '—'}
+            </p>
+          )}
+          <p className="mt-3 text-xs text-[#475569] tabular-nums">
+            {summary
+              ? `${clearedCount.toLocaleString()} cleared false positive`
+              : 'Awaiting auditor triage'}
+          </p>
+        </button>
+
+        {/* Clickable Queue Segment: Escalated Cases */}
+        <button
+          type="button"
+          onClick={() => onSelectStatus?.(activeStatus === 'ESCALATED' ? 'ALL' : 'ESCALATED')}
+          aria-pressed={activeStatus === 'ESCALATED'}
+          className={`group flex flex-col justify-between p-5 text-left transition-colors sm:border-r sm:border-[#DCE1E8] lg:col-span-2 lg:border-r-0 ${
+            activeStatus === 'ESCALATED'
+              ? 'bg-[#FEF2F2] shadow-[inset_0_-2px_0_0_#B91C1C]'
+              : 'bg-white hover:bg-[#F8FAFC]'
+          }`}
+        >
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
+              Escalated
+            </span>
+            <span
+              className={`rounded border px-2 py-0.5 text-xs font-medium transition-opacity ${
+                activeStatus === 'ESCALATED'
+                  ? 'border-[#FECACA] bg-white text-[#991B1B] opacity-100'
+                  : 'border-[#DCE1E8] bg-[#F8FAFC] text-[#475569] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+              }`}
+            >
+              {activeStatus === 'ESCALATED' ? 'Filtered' : 'Filter'}
+            </span>
+          </div>
+          {isLoadingInitial ? (
+            <div className="mt-3 h-7 w-16 animate-pulse rounded bg-[#ECEFF3]" />
+          ) : (
+            <p className="mt-2 text-2xl font-semibold leading-none tracking-tight text-[#991B1B] tabular-nums">
+              {summary ? escalatedCount.toLocaleString() : '—'}
+            </p>
+          )}
+          <p className="mt-3 text-xs text-[#475569]">Referred to Audit Lead</p>
+        </button>
+
+        {/* Ledger Scope: Total Spend Audited */}
+        <div className="flex flex-col justify-between p-5 lg:col-span-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.04em] text-[#475569]">
+              Ledger Screened
+            </span>
+            {summary?.departments && (
+              <span className="text-xs font-medium text-[#525E70] tabular-nums">
+                {summary.departments.length} depts
+              </span>
+            )}
+          </div>
+          {isLoadingInitial ? (
+            <div className="mt-3 h-7 w-32 animate-pulse rounded bg-[#ECEFF3]" />
+          ) : (
+            <p className="mt-2 text-2xl font-semibold leading-none tracking-tight text-[#111827] tabular-nums">
+              {summary ? formatCurrency(summary.total_spend_audited, 0) : '—'}
+            </p>
+          )}
+          <p className="mt-3 text-xs text-[#475569] tabular-nums">
+            {summary
+              ? `${summary.total_transactions.toLocaleString()} transactions indexed`
+              : 'Loading ledger...'}
+          </p>
+        </div>
+      </div>
     </section>
   );
 }

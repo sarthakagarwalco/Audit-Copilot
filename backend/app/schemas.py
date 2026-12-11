@@ -98,7 +98,7 @@ class InvestigationResponse(BaseModel):
 
 
 class ReviewUpdateRequest(BaseModel):
-    review_status: Literal["APPROVED_FALSE_POSITIVE", "ESCALATED"]
+    review_status: Literal["OPEN", "APPROVED_FALSE_POSITIVE", "ESCALATED"]
     reviewer_notes: str = Field(default="", max_length=2000)
 
 
@@ -106,7 +106,14 @@ class ReviewUpdateResponse(BaseModel):
     anomaly_id: int
     review_status: ReviewStatus
     reviewer_notes: str
-    reviewed_at: str
+    reviewed_at: str | None = None
+
+
+class SystemStatusResponse(BaseModel):
+    mock_llm: bool
+    llm_model: str
+    policy_clauses: int
+    database_exists: bool
 
 
 class PolicySectionItem(BaseModel):
