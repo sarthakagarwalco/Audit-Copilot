@@ -64,6 +64,13 @@ docker compose up --build
 ```
 Then open **`http://127.0.0.1:8000/`**.
 
+### Cloud Deployment (Render / Railway / Fly.io)
+Deploy the root [Dockerfile](Dockerfile) directly as a Web Service on port `8000` and set these environment variables in your host's dashboard:
+- `MOCK_LLM=false` (or `true` for offline demo mode)
+- `LLM_BASE_URL=https://api.groq.com/openai/v1`
+- `LLM_MODEL=openai/gpt-oss-120b`
+- `LLM_API_KEY=<your-api-key>`
+
 ### Manual Development Mode
 1. **Backend**:
    ```bash
